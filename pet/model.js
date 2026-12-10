@@ -1,7 +1,7 @@
 import { usageProfiles, modelPrices } from './usage-config.js'
 import { ui, uiError, zhUi } from './ui-messages.js'
 /** Presentation data only. No model calls, file scans, or work execution. */
-export const NAMES = Object.freeze({ deepseek:'DeepSeek',gpt:'GPT',gemini:'星猫',claude:'Claude',grok:'Grok',glm:'GLM',kimi:'Kimi',qwen:'Qwen',minimax:'MiniMax',llama:'Llama',doubao:'豆包',mistral:'Mistral',hunyuan:'混元',mimo:'MiMo',stella:'星璃' })
+export const NAMES = Object.freeze({ deepseek:'DeepSeek',gpt:'GPT',gemini:'Gemini',claude:'Claude',grok:'Grok',glm:'GLM',kimi:'Kimi',qwen:'Qwen',minimax:'MiniMax',llama:'Llama',doubao:'豆包',mistral:'Mistral',hunyuan:'混元',mimo:'MiMo',stella:'星璃' })
 export const DEFAULTS = Object.freeze({ enabled:false, showPet:true, display:'auto', scale:1, bubbleScale:1, activity:'normal', reducedMotion:false, sound:false, bubble:'always', bubbleBeforeHidden:'always', showUsage:true, showStats:true, refreshSeconds:60, x:null, y:null, pageRight:null, pageBottom:null, desktopX:null, desktopY:null })
 export function settings(input={}) {
   const value={...DEFAULTS}

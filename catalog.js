@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto'
 export const BUILTINS = [
   { id: 'deepseek', label: 'DeepSeek' },
   { id: 'gpt', label: 'GPT' },
-  { id: 'gemini', label: 'Gemini · 星猫' },
+  { id: 'gemini', label: 'Gemini' },
   { id: 'claude', label: 'Claude' },
   { id: 'grok', label: 'Grok' },
   { id: 'glm', label: 'GLM' },

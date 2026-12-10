@@ -16,15 +16,18 @@ test('only extra-setup query methods on configured endpoints are listed; labels 
  assert.equal(options.some(o=>o.provider==='claude'&&o.adapter==='anthropic'),true)
  assert.equal(options.some(o=>o.provider==='proxy'&&o.adapter==='deepseek-compatible'&&o.thirdParty),true)
  assert.equal(options.some(o=>o.adapter==='moonshot-admin'),false)
- assert.equal(options.some(o=>o.provider==='gemini'),false)
+ assert.equal(options.some(o=>o.provider==='gemini'&&o.adapter==='google'&&!o.thirdParty),true)
  assert.equal(accountConfigurationOptions([info('proxy')]).length,0)
 })
 test('Host automatic accounts are omitted without querying them',()=>{
- const options=accountConfigurationOptions([{provider:'automatic',model:'default',hostAccount:true,adapters:[{id:'host',auth:'host',available:true}]}])
+ const options=accountConfigurationOptions([
+  {provider:'automatic',model:'default',hostAccount:true,adapters:[{id:'host',auth:'host',available:true}]},
+  read.describe({provider:'antigravity-acp',model:'gemini-4-neon'},{}),
+ ])
  assert.deepEqual(options,[])
 })
 test('no known automatic query returns hidden unsupported without any request',async()=>{
- const result=await read({provider:'gemini',model:'gemini-test'},undefined,{})
+ const result=await read({provider:'qwen',model:'qwen-test'},undefined,{})
  assert.equal(result.status,'unsupported');assert.equal(result.hidden,true)
  const controller=new PetController({queryUsage:read,resolvePersona:async()=>({})})
  controller.usage=result
@@ -33,6 +36,8 @@ test('no known automatic query returns hidden unsupported without any request',a
 test('supported configuration and valid zero are not hidden',async()=>{
  const result=await read({provider:'openai',model:'gpt-test'},undefined,{})
  assert.equal(result.status,'configuration-needed');assert.equal(result.hidden,false)
+ const googleResult=await read({provider:'gemini',model:'gemini-test'},undefined,{})
+ assert.equal(googleResult.status,'configuration-needed');assert.equal(googleResult.hidden,false)
  const controller=new PetController({queryUsage:read,resolvePersona:async()=>({})});controller.usage=result
  assert.equal(controller.snapshot().usage.status,'configuration-needed')
  controller.usage={status:'ready',metrics:[{kind:'balance',value:0}],lines:['0']}

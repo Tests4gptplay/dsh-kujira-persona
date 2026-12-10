@@ -93,7 +93,7 @@ export class PetController {
     const art=Object.hasOwn(NAMES,family)?family:'stella'
     this.route={provider,model,sessionId,family,persona:art,art,name:NAMES[art]}
     if(!sameSession){this.presentation=this.sessionStates.get(sessionId)??presentation();if(sessionId)this.sessionStates.set(sessionId,this.presentation)}
-    this.updateStats();this.usage={...unknownUsage(provider==='codex-local'?'codex':family==='deepseek'?'balance':'usage','正在读取当前接入',ui('usage.reading')),hidden:true};this.publish()
+    this.updateStats();this.usage={...unknownUsage(provider==='codex-local'?'codex':provider==='antigravity-acp'?'antigravity':family==='deepseek'?'balance':'usage','正在读取当前接入',ui('usage.reading')),hidden:true};this.publish()
     // Account reads do not depend on persona lookup or session history. The
     // foreground can acknowledge selection while those guarded updates settle.
     const presentationReady=Promise.all([this.refreshPersona(),this.hydrate(sessionId)])
@@ -141,20 +141,20 @@ export class PetController {
       name:persona?(persona.builtin===false?persona.label:NAMES[id]??persona.label):NAMES[art]}
     return this.publish()
   }
-  refresh(){
+  refresh(options={}){
     if(this.closed||!this.config.enabled||!this.config.showUsage||!this.route.model)return Promise.resolve(this.snapshot())
     if(this.pending)return this.pending
     clearTimeout(this.timer);this.timer=null
     const version=++this.queryVersion,route={...this.route};this.abort=new AbortController()
-    const timeout=AbortSignal.timeout(10000),signal=AbortSignal.any([this.abort.signal,timeout])
+    const timeout=AbortSignal.timeout(route.provider==='antigravity-acp'?45000:10000),signal=AbortSignal.any([this.abort.signal,timeout])
     // Cancelling optional usage must release UI callers even if a provider ignores its signal.
     let onAbort
     const aborted=new Promise((_,reject)=>{onAbort=()=>reject(signal.reason);if(signal.aborted)onAbort();else signal.addEventListener('abort',onAbort,{once:true})})
-    const query=Promise.resolve().then(()=>{signal.throwIfAborted();return this.queryUsage(route,signal,this.config)})
+    const query=Promise.resolve().then(()=>{signal.throwIfAborted();return this.queryUsage(route,signal,this.config,options)})
     const pending=Promise.race([query,aborted]).then(usage=>{
       if(version===this.queryVersion&&!this.closed){this.usage={...usage,checkedAt:this.now()};this.publish()}
     }).catch(()=>{
-      if(version===this.queryVersion&&!this.closed){this.usage=['ready','stale'].includes(this.usage.status)?{...this.usage,status:'stale',lines:[...this.usage.lines.filter((line,i)=>this.usage.linesUi?.[i]?.key!=='usage.stale'),'上次查询；暂时无法刷新'],linesUi:[...this.usage.lines.map((_,i)=>this.usage.linesUi?.[i]??null).filter(d=>d?.key!=='usage.stale'),ui('usage.stale')]}:{...unknownUsage(route.provider==='codex-local'?'codex':route.family==='deepseek'?'balance':'usage','暂时无法查询，请稍后刷新',ui('usage.retry')),status:'error'};this.publish()}
+      if(version===this.queryVersion&&!this.closed){this.usage=['ready','stale'].includes(this.usage.status)?{...this.usage,status:'stale',lines:[...this.usage.lines.filter((line,i)=>this.usage.linesUi?.[i]?.key!=='usage.stale'),'上次查询；暂时无法刷新'],linesUi:[...this.usage.lines.map((_,i)=>this.usage.linesUi?.[i]??null).filter(d=>d?.key!=='usage.stale'),ui('usage.stale')]}:{...unknownUsage(route.provider==='codex-local'?'codex':route.provider==='antigravity-acp'?'antigravity':route.family==='deepseek'?'balance':'usage','暂时无法查询，请稍后刷新',ui('usage.retry')),status:'error'};this.publish()}
     }).finally(()=>{signal.removeEventListener('abort',onAbort);if(version===this.queryVersion){this.pending=null;this.abort=null;this.schedule()}}).then(()=>this.snapshot())
     this.pending=pending;return pending
   }

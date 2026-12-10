@@ -115,7 +115,7 @@ export function applyPet(ctx,{catalog,home,folders={worldDir:join(home,'world'),
               value=usageReader.describeMany(payload.routes,c.config);break
             }
             const route={...c.route};if(payload?.provider&&payload?.model){if(typeof payload.provider!=='string'||typeof payload.model!=='string'||payload.provider.length>512||payload.model.length>512)throw new Error('invalid-route');route.provider=payload.provider;route.model=payload.model}
-            value=endpoint==='usage-info'?usageReader.describe(route,c.config):await usageReader(route,AbortSignal.timeout(10000),c.config);break
+            value=endpoint==='usage-info'?usageReader.describe(route,c.config):await usageReader(route,AbortSignal.timeout(route.provider==='antigravity-acp'?45000:10000),c.config,{force:true});break
           }
           case 'ui-locale':
             desktopLocale=uiLanguage(payload?.locale);if(rendererChoice==='desktop')native.send({...projectUiState(c.snapshot(),desktopLocale),menuTheme});value=c.snapshot();break
@@ -124,7 +124,7 @@ export function applyPet(ctx,{catalog,home,folders={worldDir:join(home,'world'),
             value=c.snapshot();break
           case 'config':value=await c.configure(payload??{});break
           case 'select':value=await c.select(payload??{},{waitForPresentation:false});break
-          case 'refresh':value=await c.refresh();break
+          case 'refresh':value=await c.refresh({force:true});break
           case 'folders':value=await folderBrowser.list();break
           case 'open-folder':value=await folderBrowser.open(payload?.id);break
           default:throw uiError('error.operation')

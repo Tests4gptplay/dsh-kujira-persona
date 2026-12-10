@@ -13,6 +13,7 @@ window.__ModuleLoader__.load({id:'dsh-kujira-persona',factory:(require)=>{
       "zh": {
         "account.guide.openai": "需要具有组织用量/费用读取权限的 Admin API 凭据。下方独立保存；Project ID 可选，留空读取组织范围。本月消费和 Completions 用量不等于余额。",
         "account.guide.anthropic": "需要 Anthropic Admin API 凭据；Workspace ID 可选。显示 API 费用与 Messages 用量，不是 Claude Code 订阅，旧费用端点不含 Priority Tier。",
+        "account.guide.google": "Gemini 推理 API Key 不开放账单查询。请填写 GCP Project ID，并在下方保存具有 Monitoring Viewer 只读权限的 Google Cloud 服务账号 JSON（或 OAuth 令牌），可查本月输出 Token 与请求数；若已开启 BigQuery 账单导出，填入账单表并授予 BigQuery 只读权限即可同步显示本月实际支出。",
         "account.guide.mistral": "需要 Enterprise Admin API 凭据。显示组织月度预算剩余，不是充值余额。",
         "account.guide.xai": "需要 Management API 凭据及 Team ID。显示月度模型服务消费；请先按官方指南取得账单读取权限。",
         "account.guide.openrouter-management": "需要 OpenRouter Management Key；普通模型 key 不提供此账户账本接口。显示官方 credits 剩余与累计消费。",
@@ -56,6 +57,11 @@ window.__ModuleLoader__.load({id:'dsh-kujira-persona',factory:(require)=>{
         "account.expenseScope": "费用与用量按所选账户或项目汇总，不按对话模型筛选。",
         "account.planModel": "套餐适用模型",
         "account.openaiBalance": "查看 OpenAI 官方余额与账单",
+        "account.googleUsage": "查看 Google AI Studio 用量与计费",
+        "account.googleBilling": "查看 Google Cloud 账单",
+        "account.billingExportTable": "BigQuery 账单导出表（可选）",
+        "account.billingTablePlaceholder": "例如 dataset.gcp_billing_export_v1_XXXXXX",
+        "account.secretLabel.googleKey": "Google Cloud 服务账号 JSON 或 OAuth 令牌（只写入宿主）",
         "account.adapter": "查询方式",
         "account.auto": "自动匹配",
         "account.none": "不查询",
@@ -178,6 +184,7 @@ window.__ModuleLoader__.load({id:'dsh-kujira-persona',factory:(require)=>{
       "en": {
         "account.guide.openai": "Use an Admin API credential with organization usage/cost access. Store it separately below. Project ID is optional; empty means organization scope. Monthly cost and Completions usage are not balance.",
         "account.guide.anthropic": "Use an Anthropic Admin API credential; Workspace ID is optional. This shows API cost and Messages usage, not Claude Code subscription. The legacy cost endpoint excludes Priority Tier.",
+        "account.guide.google": "Gemini inference API keys do not expose billing. Enter your GCP Project ID and save a read-only Google Cloud service account JSON (Monitoring Viewer) or OAuth token below to read monthly output tokens and requests. Add your BigQuery billing export table with BigQuery read permissions to also display exact monthly Gemini API spend.",
         "account.guide.mistral": "Requires an Enterprise Admin API credential. Shows the remaining monthly organization budget, not prepaid balance.",
         "account.guide.xai": "Requires a Management API credential and Team ID with billing access. Shows monthly model-service spend.",
         "account.guide.openrouter-management": "Requires an OpenRouter Management Key, not the normal model key. Shows remaining account credits and total usage.",
@@ -221,6 +228,11 @@ window.__ModuleLoader__.load({id:'dsh-kujira-persona',factory:(require)=>{
         "account.expenseScope": "Costs and usage cover the selected account or project, across conversation models.",
         "account.planModel": "Plan model",
         "account.openaiBalance": "OpenAI balance and billing",
+        "account.googleUsage": "Google AI Studio usage and billing",
+        "account.googleBilling": "Google Cloud billing",
+        "account.billingExportTable": "BigQuery billing export table (optional)",
+        "account.billingTablePlaceholder": "For example, dataset.gcp_billing_export_v1_XXXXXX",
+        "account.secretLabel.googleKey": "Google Cloud service account JSON or OAuth token (write-only to Host)",
         "account.adapter": "Query method",
         "account.auto": "Automatic",
         "account.none": "No query",
@@ -470,7 +482,7 @@ window.__ModuleLoader__.load({id:'dsh-kujira-persona',factory:(require)=>{
       // foreground model refreshes metadata without discarding account drafts.
       useEffect(()=>{pending.current=null;operation.current++;if(info)setBusy('');if(method==='minimax-token-plan')setQueryResult(null);void load(!!info);return()=>{loadVersion.current++}},[provider,model,method])
       const adapter=info?.adapters.find(item=>item.id===(profile.adapter==='auto'?(Object.hasOwn(info,'autoAdapter')?info.autoAdapter:info.adapter):profile.adapter))
-      const refs=['credentialRef','secretRef','sessionTokenRef'],ids=['teamId','projectId','workspaceId','region','billingAccountId','site','currency']
+      const refs=['credentialRef','secretRef','sessionTokenRef'],ids=['teamId','projectId','workspaceId','region','billingAccountId','billingExportTable','site','currency']
       const fields=Array.from(new Set(['credentialRef',...(adapter?.requiredFields??[]),...(adapter?.optionalFields??[])])).filter(key=>refs.includes(key)||ids.includes(key))
       const supportsSecrets=!!adapter&&!info?.hostAccount
       const secretFields=supportsSecrets?fields.filter(f=>refs.includes(f)):[]
@@ -496,7 +508,9 @@ window.__ModuleLoader__.load({id:'dsh-kujira-persona',factory:(require)=>{
         try{
           for(const field of secretFields){
             if(!drafts[field])continue
-            const result=await credentialUi.saveQueryCredential(queryCredentialService(),{provider:credentialScope,adapter:adapter.id,field,value:drafts[field],protectedRefs:[info.inferenceCredentialRef].filter(Boolean)})
+            let secretValue=drafts[field]
+            if(adapter?.id==='google'&&secretValue.trim().startsWith('{')){try{secretValue=JSON.stringify(JSON.parse(secretValue))}catch{}}
+            const result=await credentialUi.saveQueryCredential(queryCredentialService(),{provider:credentialScope,adapter:adapter.id,field,value:secretValue,protectedRefs:[info.inferenceCredentialRef].filter(Boolean)})
             if(!result.ok)throw uiError('account.credentialSaveFailed')
             nextProfile[field]=result.ref
             if(current()){setDrafts(old=>({...old,[field]:''}));setProfile(old=>({...old,[field]:result.ref}))}
@@ -525,9 +539,10 @@ window.__ModuleLoader__.load({id:'dsh-kujira-persona',factory:(require)=>{
               h('div',{className:'kujira-small'},adapter?t('account.capabilities')+': '+adapter.capabilities.map(cap=>t('account.cap.'+cap)).join(' · '):t('account.noCapabilities')),
               adapter?.docsUrl&&/^https:\/\//.test(adapter.docsUrl)?h('a',{href:adapter.docsUrl,target:'_blank',rel:'noopener noreferrer'},t(adapter?.thirdParty?'account.compatReference':'account.reference')):null,
               adapter?.id==='openai'?h('a',{href:'https://platform.openai.com/settings/organization/billing/overview',target:'_blank',rel:'noopener noreferrer'},t('account.openaiBalance')):null,
-              profile.adapter!=='none'&&adapter&&!info.hostAccount?h(React.Fragment,null,...fields.map(key=>key==='site'?h('label',{className:'kujira-row',key},h('span',null,t('account.site')),h('select',{'aria-label':t('account.site'),value:profile.site??'',disabled:!!busy,onChange:e=>{setProfile({...profile,site:e.target.value});setNotice('')}},h('option',{value:''},t('account.choose')),...['china','international'].map(value=>h('option',{key:value,value},t('account.site.'+value))))):input(key,t('account.'+key),profile[key],value=>setProfile({...profile,[key]:value}),{placeholder:t(refs.includes(key)?'account.refPlaceholder':key==='currency'?'account.currencyPlaceholder':'account.idPlaceholder')})),h('div',{className:'kujira-small'},t(adapter?.auth==='inference'?'account.reuse':'account.independent')),
+              adapter?.id==='google'?h('div',{className:'kujira-diary-actions'},h('a',{href:'https://aistudio.google.com/usage',target:'_blank',rel:'noopener noreferrer'},t('account.googleUsage')),h('a',{href:'https://console.cloud.google.com/billing',target:'_blank',rel:'noopener noreferrer'},t('account.googleBilling'))):null,
+              profile.adapter!=='none'&&adapter&&!info.hostAccount?h(React.Fragment,null,...fields.map(key=>key==='site'?h('label',{className:'kujira-row',key},h('span',null,t('account.site')),h('select',{'aria-label':t('account.site'),value:profile.site??'',disabled:!!busy,onChange:e=>{setProfile({...profile,site:e.target.value});setNotice('')}},h('option',{value:''},t('account.choose')),...['china','international'].map(value=>h('option',{key:value,value},t('account.site.'+value))))):input(key,t('account.'+key),profile[key],value=>setProfile({...profile,[key]:value}),{placeholder:t(refs.includes(key)?'account.refPlaceholder':key==='currency'?'account.currencyPlaceholder':key==='billingExportTable'?'account.billingTablePlaceholder':'account.idPlaceholder')})),h('div',{className:'kujira-small'},t(adapter?.auth==='inference'?'account.reuse':'account.independent')),
                 ...secretFields.map(field=>h('div',{key:'secret-'+field,className:'kujira-account-secret'},
-                  h('label',{className:'kujira-diary-directory'},h('span',null,t(adapter?.auth==='signed'?'account.secretLabel.'+field:'account.secretLabel.key')),h('input',{type:'password','aria-label':t(adapter?.auth==='signed'?'account.secretLabel.'+field:'account.secretLabel.key'),value:drafts[field]??'',autoComplete:'new-password',spellCheck:false,disabled:!!busy||!credentialState[ownedRefFor(field)]?.writable,onChange:e=>setDrafts({...drafts,[field]:e.target.value})})),
+                  h('label',{className:'kujira-diary-directory'},h('span',null,t(adapter?.auth==='signed'?'account.secretLabel.'+field:adapter?.id==='google'?'account.secretLabel.googleKey':'account.secretLabel.key')),h('input',{type:'password','aria-label':t(adapter?.auth==='signed'?'account.secretLabel.'+field:adapter?.id==='google'?'account.secretLabel.googleKey':'account.secretLabel.key'),value:drafts[field]??'',autoComplete:'new-password',spellCheck:false,disabled:!!busy||!credentialState[ownedRefFor(field)]?.writable,onChange:e=>setDrafts({...drafts,[field]:e.target.value})})),
                   h('div',{className:'kujira-small',role:'status'},t(credentialState[refFor(field)]?.configured?'account.secretConfigured':credentialState[ownedRefFor(field)]?.writable?'account.secretEmpty':'account.secretUnavailable')))),
                 h('div',{className:'kujira-small'},t('account.secretHandling'))):null,
               h('div',{className:'kujira-diary-actions'},h('button',{type:'button',disabled:!!busy||!info,onClick:()=>void save()},t(busy==='save'?'account.saving':'account.save')),h('button',{type:'button',disabled:!!busy||!adapter||profile.adapter==='none',onClick:()=>void runQuery()},t('account.queryNow'))),

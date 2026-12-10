@@ -35,6 +35,60 @@ export function codexQuota(body) {
   if(!linesUi.length)linesUi.push(ui('usage.noWindows'))
   return {kind:'codex',status,title:raw.planType?`Codex · ${raw.planType}`:'Codex 套餐',titleUi:raw.planType?null:ui('usage.codex'),lines:linesUi.map(zhUi),linesUi,windows}
 }
+const AGY_TIER_RE=/-(low|medium|high|xhigh|max)$/i
+const AGY_GENERIC=new Set(['pro','preview','latest','exp','experimental','beta','alpha','chat','thinking','model','models','oss'])
+function agyEscape(s){return s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}
+function agyHasToken(haystack,token){return new RegExp(`(?:^|[^a-z0-9])${agyEscape(token)}(?:[^a-z0-9]|$)`,'i').test(haystack)}
+export function matchAntigravityGroup(groups,model){
+  const list=Array.isArray(groups)?groups.filter(g=>g&&typeof g==='object'):[]
+  if(!list.length)return null
+  const norm=typeof model==='string'?model.trim().toLowerCase():''
+  if(!norm)return list.find(g=>Array.isArray(g.buckets)&&g.buckets.length)||list[0]
+  const base=norm.replace(AGY_TIER_RE,'')
+  const pick=cands=>cands.sort((a,b)=>((b.group.buckets?.length?1:0)-(a.group.buckets?.length?1:0))||(b.score-a.score))[0]?.group??null
+  const exact=list.filter(g=>Array.isArray(g.models)&&g.models.some(m=>{const d=String(m).trim().toLowerCase();return d===norm||d===base})).map(group=>({group,score:1}))
+  const exactHit=pick(exact);if(exactHit)return exactHit
+  const tokens=base.split(/[^a-z0-9]+/).filter(t=>t.length>=2&&/[a-z]/.test(t)&&!AGY_GENERIC.has(t))
+  const haystackOf=g=>[g.id,g.name,g.description].filter(Boolean).join(' ').toLowerCase()
+  if(tokens.length>1){
+    const specifics=[...new Set(tokens.slice(1))],cands=[]
+    for(const group of list){const h=haystackOf(group);let score=0;for(const tok of specifics)if(agyHasToken(h,tok))score++;if(score>0)cands.push({group,score})}
+    const hit=pick(cands);if(hit)return hit
+  }
+  if(tokens[0]){
+    const cands=list.filter(group=>agyHasToken(haystackOf(group),tokens[0])).map(group=>({group,score:1}))
+    const hit=pick(cands);if(hit)return hit
+  }
+  return list.length===1?list[0]:null
+}
+export function antigravityQuota(snapshot,model='') {
+  if(!snapshot||typeof snapshot!=='object')return unknownUsage('antigravity','暂未取得 Antigravity 套餐余量',ui('usage.antigravityUnavailable'))
+  if(snapshot.status==='error'){
+    const code=snapshot.error?.code
+    if(code==='cli-missing')return unknownUsage('antigravity','未找到官方 agy CLI，请在 Antigravity 插件设置中安装或配置路径',ui('usage.antigravityCliMissing'))
+    if(code==='token-missing')return unknownUsage('antigravity','Antigravity 账号尚未登录或登录已失效，请在插件设置中登录',ui('usage.antigravityLogin'))
+    if(code==='verification-required')return unknownUsage('antigravity','Google 要求完成 Antigravity 账号验证后才能查询额度',ui('usage.antigravityVerification'))
+    return unknownUsage('antigravity','Antigravity 套餐查询暂不可用',ui('usage.antigravityUnavailable'))
+  }
+  const group=matchAntigravityGroup(snapshot.groups,model)
+  if(!group)return unknownUsage('antigravity','未匹配到当前模型的 Antigravity 额度组',ui('usage.noWindows'))
+  const rank=w=>w==='5h'?0:w==='weekly'?1:2
+  const buckets=(Array.isArray(group.buckets)?group.buckets:[]).filter(b=>b&&b.disabled!==true).slice().sort((a,b)=>rank(a.window)-rank(b.window))
+  const windows=[]
+  for(const b of buckets){
+    const pct=numeric(b.remainingFraction)!==null?numeric(b.remainingFraction)*100:numeric(b.remainingPct)
+    if(pct===null)continue
+    const labelUi=b.window==='5h'?ui('usage.fiveHours'):b.window==='weekly'?ui('usage.weekly'):null
+    const label=labelUi?zhUi(labelUi):(typeof b.name==='string'&&b.name.trim()?b.name.trim():zhUi(ui('usage.primary')))
+    const parsedReset=typeof b.resetTime==='string'&&b.resetTime.trim()?Date.parse(b.resetTime):NaN
+    windows.push({label,labelUi,remainingPercent:Math.max(0,Math.min(100,pct)),resetAt:Number.isFinite(parsedReset)?parsedReset:null})
+  }
+  const linesUi=windows.map(w=>ui('usage.remaining',{label:w.labelUi??w.label,percent:Math.round(w.remainingPercent*10)/10}))
+  const status=windows.length?'ready':'unavailable'
+  if(!linesUi.length)linesUi.push(ui('usage.noWindows'))
+  const subtitle=typeof snapshot.plan==='string'&&snapshot.plan.trim()?snapshot.plan.trim():typeof group.name==='string'&&group.name.trim()?group.name.trim():''
+  return {kind:'antigravity',status,title:subtitle?`Antigravity · ${subtitle}`:'Antigravity 套餐',titleUi:subtitle?null:ui('usage.antigravity'),lines:linesUi.map(zhUi),linesUi,windows}
+}
 export function apiBalance(body,source='api-key') {
   const rows=Array.isArray(body?.balance_infos)?body.balance_infos:[]
   const balances=rows.filter(r=>typeof r.currency==='string'&&numeric(r.total_balance)!==null).map(r=>({currency:r.currency,total:String(r.total_balance),granted:String(r.granted_balance??''),toppedUp:String(r.topped_up_balance??'')}))
@@ -43,5 +97,5 @@ export function apiBalance(body,source='api-key') {
 }
 export function unknownUsage(kind='usage',message='当前接入未提供余额或套餐接口',messageUi) {
   if(arguments.length<2)messageUi=ui('usage.unsupported')
-  return {kind,status:'unavailable',title:kind==='codex'?'Codex 套餐':kind==='balance'?'DeepSeek 余额':'用量',titleUi:ui(kind==='codex'?'usage.codex':kind==='balance'?'usage.balance':'usage.usage'),lines:[message],linesUi:[messageUi??null],windows:[]}
+  return {kind,status:'unavailable',title:kind==='codex'?'Codex 套餐':kind==='antigravity'?'Antigravity 套餐':kind==='balance'?'DeepSeek 余额':'用量',titleUi:ui(kind==='codex'?'usage.codex':kind==='antigravity'?'usage.antigravity':kind==='balance'?'usage.balance':'usage.usage'),lines:[message],linesUi:[messageUi??null],windows:[]}
 }

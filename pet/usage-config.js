@@ -2,7 +2,7 @@
 const safeKey = value => typeof value === 'string' && value.length > 0 && !['__proto__','prototype','constructor'].includes(value)
 // Matches DSH dsh-credentials REF_PATTERN (not an extra restriction).
 const ref = value => typeof value === 'string' && /^[A-Za-z_][A-Za-z0-9_]*$/.test(value) ? value : ''
-const fields = ['teamId','projectId','workspaceId','region','billingAccountId','site','currency']
+const fields = ['teamId','projectId','workspaceId','region','billingAccountId','billingExportTable','site','currency']
 export function usageProfiles(input) {
   const output = {}
   if (!input || typeof input !== 'object' || Array.isArray(input)) return output

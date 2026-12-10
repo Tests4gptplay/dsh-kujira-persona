@@ -60,7 +60,7 @@ test('Antigravity (ACP) matches model quota group, orders 5h before weekly, and 
   const gemini = await read({ provider: 'antigravity-acp', model: 'gemini-4-neon' }, undefined, {}, { force: true })
   assert.equal(gemini.kind, 'antigravity')
   assert.equal(gemini.status, 'ready')
-  assert.equal(gemini.title, 'Antigravity · Pro')
+  assert.equal(gemini.title, 'Antigravity (Pro) · Gemini Models')
   assert.deepEqual(gemini.lines, ['5 小时剩余 97.8%', '每周剩余 98.9%'])
   assert.equal(gemini.windows.length, 2)
   assert.equal(gemini.windows[0].resetAt, Date.parse('2026-12-10T17:33:27Z'))
@@ -71,7 +71,30 @@ test('Antigravity (ACP) matches model quota group, orders 5h before weekly, and 
   assert.deepEqual(en.lines, ['5h: 97.8% remaining', 'Weekly: 98.9% remaining'])
 
   const claude = await read({ provider: 'antigravity-acp', model: 'claude-opus-5-5' })
+  assert.equal(claude.title, 'Antigravity (Pro) · Claude and GPT models')
   assert.deepEqual(claude.lines, ['5 小时剩余 85%', '每周剩余 100%'])
+
+  const gpt = await read({ provider: 'antigravity-acp', model: 'gpt-5.4' })
+  assert.equal(gpt.title, 'Antigravity (Pro) · Claude and GPT models')
+  assert.deepEqual(gpt.lines, ['5 小时剩余 85%', '每周剩余 100%'])
+
+  const o3 = await read({ provider: 'antigravity-acp', model: 'o3' })
+  assert.equal(o3.title, 'Antigravity (Pro) · Claude and GPT models')
+  assert.deepEqual(o3.lines, ['5 小时剩余 85%', '每周剩余 100%'])
+
+  const disabledReader = createUsageReader({
+    get: k => k === 'remote.antigravity' ? {
+      readQuota: async () => ({
+        status: 'ok',
+        updatedAt: '2026-12-10T13:45:00Z',
+        groups: [{ name: 'Claude and GPT models', buckets: [{ name: '5h', window: '5h', disabled: true }] }],
+      }),
+    } : undefined,
+  })
+  const disabled = await disabledReader({ provider: 'antigravity-acp', model: 'claude-sonnet-5-5' })
+  assert.equal(disabled.status, 'unavailable')
+  assert.equal(disabled.title, 'Antigravity · Claude and GPT models')
+  assert.match(disabled.lines[0], /已停用/)
 })
 
 test('Antigravity (ACP) handles missing service and CLI error states cleanly', async () => {

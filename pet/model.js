@@ -1,5 +1,6 @@
 import { usageProfiles, modelPrices } from './usage-config.js'
 import { ui, uiError, zhUi } from './ui-messages.js'
+import { modelFamily } from '../catalog.js'
 /** Presentation data only. No model calls, file scans, or work execution. */
 export const NAMES = Object.freeze({ deepseek:'DeepSeek',gpt:'GPT',gemini:'Gemini',claude:'Claude',grok:'Grok',glm:'GLM',kimi:'Kimi',qwen:'Qwen',minimax:'MiniMax',llama:'Llama',doubao:'豆包',mistral:'Mistral',hunyuan:'混元',mimo:'MiMo',stella:'星璃' })
 export const DEFAULTS = Object.freeze({ enabled:false, showPet:true, display:'auto', scale:1, bubbleScale:1, activity:'normal', reducedMotion:false, sound:false, bubble:'always', bubbleBeforeHidden:'always', showUsage:true, showStats:true, refreshSeconds:60, x:null, y:null, pageRight:null, pageBottom:null, desktopX:null, desktopY:null })
@@ -40,13 +41,31 @@ const AGY_GENERIC=new Set(['pro','preview','latest','exp','experimental','beta',
 function agyEscape(s){return s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}
 function agyHasToken(haystack,token){return new RegExp(`(?:^|[^a-z0-9])${agyEscape(token)}(?:[^a-z0-9]|$)`,'i').test(haystack)}
 export function matchAntigravityGroup(groups,model){
-  const list=Array.isArray(groups)?groups.filter(g=>g&&typeof g==='object'):[]
+  const merged=new Map()
+  for(const g of Array.isArray(groups)?groups:[]){
+    if(!g||typeof g!=='object')continue
+    const id=typeof g.id==='string'&&g.id.trim()?g.id.trim():''
+    const name=typeof g.name==='string'&&g.name.trim()?g.name.trim():''
+    const key=(id||name).toLowerCase()
+    if(!key)continue
+    const buckets=Array.isArray(g.buckets)?g.buckets:[]
+    const models=Array.isArray(g.models)?g.models.map(m=>String(m).trim()).filter(Boolean):[]
+    const existing=merged.get(key)
+    if(existing){
+      existing.buckets.push(...buckets)
+      if(!existing.description&&typeof g.description==='string'&&g.description.trim())existing.description=g.description.trim()
+      for(const m of models)if(!existing.models.includes(m))existing.models.push(m)
+    }else{
+      merged.set(key,{id,name,description:typeof g.description==='string'?g.description.trim():'',models:[...new Set(models)],buckets:[...buckets]})
+    }
+  }
+  const list=[...merged.values()]
   if(!list.length)return null
   const norm=typeof model==='string'?model.trim().toLowerCase():''
-  if(!norm)return list.find(g=>Array.isArray(g.buckets)&&g.buckets.length)||list[0]
+  if(!norm)return list.find(g=>g.buckets.length)||list[0]
   const base=norm.replace(AGY_TIER_RE,'')
-  const pick=cands=>cands.sort((a,b)=>((b.group.buckets?.length?1:0)-(a.group.buckets?.length?1:0))||(b.score-a.score))[0]?.group??null
-  const exact=list.filter(g=>Array.isArray(g.models)&&g.models.some(m=>{const d=String(m).trim().toLowerCase();return d===norm||d===base})).map(group=>({group,score:1}))
+  const pick=cands=>cands.sort((a,b)=>((b.group.buckets.length?1:0)-(a.group.buckets.length?1:0))||(b.score-a.score))[0]?.group??null
+  const exact=list.filter(g=>g.models.some(m=>{const d=m.toLowerCase();return d===norm||d===base})).map(group=>({group,score:1}))
   const exactHit=pick(exact);if(exactHit)return exactHit
   const tokens=base.split(/[^a-z0-9]+/).filter(t=>t.length>=2&&/[a-z]/.test(t)&&!AGY_GENERIC.has(t))
   const haystackOf=g=>[g.id,g.name,g.description].filter(Boolean).join(' ').toLowerCase()
@@ -57,6 +76,11 @@ export function matchAntigravityGroup(groups,model){
   }
   if(tokens[0]){
     const cands=list.filter(group=>agyHasToken(haystackOf(group),tokens[0])).map(group=>({group,score:1}))
+    const hit=pick(cands);if(hit)return hit
+  }
+  const family=modelFamily({model:base})
+  if(family&&family!=='none'){
+    const cands=list.filter(group=>agyHasToken(haystackOf(group),family)).map(group=>({group,score:1}))
     const hit=pick(cands);if(hit)return hit
   }
   return list.length===1?list[0]:null
@@ -73,7 +97,8 @@ export function antigravityQuota(snapshot,model='') {
   const group=matchAntigravityGroup(snapshot.groups,model)
   if(!group)return unknownUsage('antigravity','未匹配到当前模型的 Antigravity 额度组',ui('usage.noWindows'))
   const rank=w=>w==='5h'?0:w==='weekly'?1:2
-  const buckets=(Array.isArray(group.buckets)?group.buckets:[]).filter(b=>b&&b.disabled!==true).slice().sort((a,b)=>rank(a.window)-rank(b.window))
+  const rawBuckets=(Array.isArray(group.buckets)?group.buckets:[]).filter(b=>b&&typeof b==='object')
+  const buckets=rawBuckets.filter(b=>b.disabled!==true).slice().sort((a,b)=>rank(a.window)-rank(b.window))
   const windows=[]
   for(const b of buckets){
     const pct=numeric(b.remainingFraction)!==null?numeric(b.remainingFraction)*100:numeric(b.remainingPct)
@@ -83,11 +108,14 @@ export function antigravityQuota(snapshot,model='') {
     const parsedReset=typeof b.resetTime==='string'&&b.resetTime.trim()?Date.parse(b.resetTime):NaN
     windows.push({label,labelUi,remainingPercent:Math.max(0,Math.min(100,pct)),resetAt:Number.isFinite(parsedReset)?parsedReset:null})
   }
+  const allDisabled=!windows.length&&rawBuckets.length>0&&rawBuckets.every(b=>b.disabled===true)
   const linesUi=windows.map(w=>ui('usage.remaining',{label:w.labelUi??w.label,percent:Math.round(w.remainingPercent*10)/10}))
   const status=windows.length?'ready':'unavailable'
-  if(!linesUi.length)linesUi.push(ui('usage.noWindows'))
-  const subtitle=typeof snapshot.plan==='string'&&snapshot.plan.trim()?snapshot.plan.trim():typeof group.name==='string'&&group.name.trim()?group.name.trim():''
-  return {kind:'antigravity',status,title:subtitle?`Antigravity · ${subtitle}`:'Antigravity 套餐',titleUi:subtitle?null:ui('usage.antigravity'),lines:linesUi.map(zhUi),linesUi,windows}
+  if(!linesUi.length)linesUi.push(ui(allDisabled?'usage.antigravityGroupDisabled':'usage.noWindows'))
+  const plan=typeof snapshot.plan==='string'&&snapshot.plan.trim()?snapshot.plan.trim():''
+  const groupName=typeof group.name==='string'&&group.name.trim()?group.name.trim():''
+  const title=plan&&groupName?`Antigravity (${plan}) · ${groupName}`:groupName?`Antigravity · ${groupName}`:plan?`Antigravity · ${plan}`:'Antigravity 套餐'
+  return {kind:'antigravity',status,title,titleUi:plan||groupName?null:ui('usage.antigravity'),groupName,lines:linesUi.map(zhUi),linesUi,windows}
 }
 export function apiBalance(body,source='api-key') {
   const rows=Array.isArray(body?.balance_infos)?body.balance_infos:[]

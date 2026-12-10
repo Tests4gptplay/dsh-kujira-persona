@@ -1,12 +1,24 @@
 # Kujira · AI 角色与世界
 
-**安装 / 升级：** `github:Tests4gptplay/dsh-kujira-persona#v2.4.4` · [下载 2.4.4 安装包](https://github.com/Tests4gptplay/dsh-kujira-persona/releases/download/v2.4.4/dsh-kujira-persona-2.4.4.tgz) · [安装步骤](#安装与升级)
+**安装 / 升级：** `github:Tests4gptplay/dsh-kujira-persona#v2.4.5` · [下载 2.4.5 安装包](https://github.com/Tests4gptplay/dsh-kujira-persona/releases/download/v2.4.5/dsh-kujira-persona-2.4.5.tgz) · [安装步骤](#安装与升级)
 
 <!-- ACCOUNT-VALIDATION-WEB-ONLY:START -->
 **账户查询验证范围：Codex 与 OpenAI API 已获用户验证；其他来源待用户验证反馈。**
 
 **Account-query validation: Codex and OpenAI API have been user-verified; other sources await user validation and feedback.**
 <!-- ACCOUNT-VALIDATION-WEB-ONLY:END -->
+
+## 2.4.5：原始模型名称、Antigravity 与 Google Gemini 官方计费 / Original model names, Antigravity & Google Gemini billing
+
+- **恢复原始模型名称：** 中文界面下 Gemini 直接显示为 `Gemini`，不再使用自定义中文别名；官方自带中文名的模型（豆包 / Seed、混元）及原创角色星璃保持不变。
+- **移除一次性基础设定迁移脚本：** 首次安装直接初始化默认档案，已有档案升级时原样保留，不再触发后台迁移会话或生成更新包通知。
+- **Antigravity CLI / ACP 额度联动：** 自动读取官方 `agy usage` 套餐余量，按当前模型区分官方额度组（`Gemini Models` / `Claude and GPT models`），在桌宠气泡显示 5 小时与每周剩余比例及重置时间。
+- **Google Gemini API 官方只读查询：** 在设置页「公司与接入方式」新增 Google Gemini 配置，支持通过 Google Cloud Monitoring 查询本月输出 Token 与请求数，并可选配 BigQuery 账单导出表查询本月实际支出。
+
+- **Original model names:** Gemini now displays as `Gemini` instead of a custom Chinese alias; models with official Chinese names and original character Stella remain unchanged.
+- **Removed one-time default migration agent:** First install seeds defaults directly and upgrades leave existing profiles untouched without staging update packages or starting background migration sessions.
+- **Antigravity CLI / ACP quota support:** Automatically reads official `agy usage` quotas per model group (`Gemini Models` vs `Claude and GPT models`) and displays 5-hour / weekly remaining allowance and reset times in the pet bubble.
+- **Google Gemini API read-only usage & billing:** Added Google Gemini to Settings → Company and connection method, using Google Cloud Monitoring for monthly output tokens and requests, plus optional BigQuery Billing Export for exact monthly Gemini API spend.
 
 ## 2.4.4：更小的桌宠安装包 / Smaller desktop pet package
 
@@ -169,34 +181,34 @@ GPT、DeepSeek 等角色提供独立的工作与互动动作，其他角色也�
 
 ## 安装与升级
 
-当前版本：**2.4.4**。安装包与固定标签均已包含运行文件，无需编译。
+当前版本：**2.4.5**。安装包与固定标签均已包含运行文件，无需编译。
 
 **选择安装来源：** GitHub 标签、Release 安装包与无 scope npm 包使用同一插件标识 `dsh-kujira-persona`。旧 GitHub 用户可继续原来源，或用同名 npm 包原地更新。已安装 `@tests4gptplay/dsh-kujira-persona` 的用户继续使用原包名。只保留一个 Kujira 安装项，不要同时安装两种包名。
 
 **首次安装（Desktop）：** 打开侧栏 **插件 → 添加插件**（箭头菜单的 **安装第三方插件** 也可进入），把下面一整行填入 **包名或地址**，点击 **安装**，核对版本后点击 **立即启用**。
 
 ```text
-github:Tests4gptplay/dsh-kujira-persona#v2.4.4
+github:Tests4gptplay/dsh-kujira-persona#v2.4.5
 ```
 
-**npm 安装：** 可在 **包名或地址** 中填入 `dsh-kujira-persona@2.4.4`；已安装带 scope 包名的用户使用 `@tests4gptplay/dsh-kujira-persona@2.4.4`。两种包名选择一种，与已有安装保持一致。
+**npm 安装：** 可在 **包名或地址** 中填入 `dsh-kujira-persona@2.4.5`；已安装带 scope 包名的用户使用 `@tests4gptplay/dsh-kujira-persona@2.4.5`。两种包名选择一种，与已有安装保持一致。
 
 **升级已有插件：** 使用与已有插件标识一致的新版地址或 npm 包名原地更新，成功后核对版本并启用；已有设置与用户文件保留。若宿主提示已安装或要求先卸载，再按提示仅卸载对应插件条目并安装新版，不清除 DSH 数据或手工删除插件目录。是否需要重启以 DSH 提示为准；需要时完全退出并重新打开（Desktop 包括托盘）。
 
-升级前在桌宠右键菜单选择“全部关闭”，关闭桌宠和提示气泡。保留世界观、人物档案、记忆、日记与自定义目录；新版基础内容按通知增量合入。
+升级前在桌宠右键菜单选择“全部关闭”，关闭桌宠和提示气泡。保留世界观、人物档案、记忆、日记与自定义目录；已有档案原样保留，不自动覆盖。
 
 **从 GitHub 预发布版升级：** 若已安装名为 `@tests4gptplay/dsh-kujira-persona`、版本为 `2.4.3-rc.*` 的测试项，先在插件管理器中移除该测试条目，再更新原有的 `dsh-kujira-persona` GitHub 条目；原条目已移除时，按上面的 GitHub 来源重新添加。保留角色、记忆、日记及数据目录，不需要手工清理用户数据。通过 npm 安装正式版的用户继续沿用 npm 来源。
 
 **备用安装包：** 将下面的 `.tgz` 直链填入同一个 **包名或地址**；也可下载后填写文件的完整绝对路径，无需解压。该路径应属于运行 DSH 的电脑。
 
 ```text
-https://github.com/Tests4gptplay/dsh-kujira-persona/releases/download/v2.4.4/dsh-kujira-persona-2.4.4.tgz
+https://github.com/Tests4gptplay/dsh-kujira-persona/releases/download/v2.4.5/dsh-kujira-persona-2.4.5.tgz
 ```
 
 **Web：** 在运行服务的环境中执行。升级前停止对应 Web profile，成功后重新启动；Web 与 Desktop 分别安装。
 
 ```sh
-dsh plugin --profile web add 'github:Tests4gptplay/dsh-kujira-persona#v2.4.4'
+dsh plugin --profile web add 'github:Tests4gptplay/dsh-kujira-persona#v2.4.5'
 ```
 
 备用时将命令中的来源换成上面的 `.tgz` 直链或下载文件的完整绝对路径。

@@ -4,7 +4,7 @@ import { ui } from './ui-messages.js'
 import { randomUUID, createHash } from 'node:crypto'
 import { apiBalance,codexQuota,antigravityQuota,unknownUsage } from './model.js'
 import { westernAdapters, finite } from './usage-western.js'
-import { googleAdapters } from './usage-google.js'
+import { antigravitySettings, isAntigravityProvider, readAntigravityCliQuota } from './usage-antigravity.js'
 import { minimaxAdapters } from './usage-minimax.js'
 import { arkPlanAdapters } from './usage-ark-plan.js'
 import { vendorAdapters } from './usage-vendors.js'
@@ -24,8 +24,8 @@ const deepseek = {
 const deepseekCompatible={...deepseek,label:'DeepSeek-compatible',explicitOnly:true,origins:[],
   async read({request,baseURL}){const url=new URL(baseURL);url.pathname=url.pathname.replace(/\/(v1|anthropic)\/?$/,'').replace(/\/$/,'')+'/user/balance';url.search='';url.hash='';const body=await request(url);if(!Array.isArray(body?.balance_infos))throw new Error('invalid-schema');for(const r of body.balance_infos)finite(r?.total_balance);const data=apiBalance(body);return {metrics:data.balances.map(r=>({kind:'balance',value:Number(r.total),currency:r.currency,scope:'account'}))}}
 }
-export const USAGE_ADAPTERS={deepseek,...westernAdapters,...googleAdapters,...vendorAdapters,...arkPlanAdapters,...minimaxAdapters,'deepseek-compatible':deepseekCompatible}
-const ACCOUNT_FAMILIES={deepseek:['deepseek'],mistral:['mistral'],openai:['gpt'],anthropic:['claude'],google:['gemini'],xai:['grok'],moonshot:['kimi'],'glm-coding-plan':['glm'],'minimax-token-plan':['minimax'],'volcengine-agent-plan':['doubao']}
+export const USAGE_ADAPTERS={deepseek,...westernAdapters,...vendorAdapters,...arkPlanAdapters,...minimaxAdapters,'deepseek-compatible':deepseekCompatible}
+const ACCOUNT_FAMILIES={deepseek:['deepseek'],mistral:['mistral'],openai:['gpt'],anthropic:['claude'],xai:['grok'],moonshot:['kimi'],'glm-coding-plan':['glm'],'minimax-token-plan':['minimax'],'volcengine-agent-plan':['doubao']}
 const matchesModel=(id,info)=>info.family!=='none'&&(!ACCOUNT_FAMILIES[id]||ACCOUNT_FAMILIES[id].includes(info.family))
 // Public reference pages, not live price feeds. Only actual provider origins match.
 const PRICE_REFERENCES={
@@ -74,7 +74,7 @@ function adapterFor(info,profile){
   const found=entries.find(([,a])=>a.auth==='inference')??entries.find(([,a])=>a.auth!=='coding-plan')
   return found?{id:found[0],...found[1]}:null
 }
-const failure=(status,key='usage.query.'+status)=>({kind:'account',status,hidden:status==='unsupported'||status==='disabled',title:'账户',titleUi:message('usage.account'),lines:[zhUi(message(key))],linesUi:[message(key)],windows:[],metrics:[]})
+const failure=(status,key='usage.query.'+status,values,extra)=>({kind:'account',status,hidden:status==='unsupported'||status==='disabled',title:'账户',titleUi:message('usage.account'),lines:[zhUi(message(key,values))],linesUi:[message(key,values)],windows:[],metrics:[],...(extra??{})})
 function presented(data,adapter){
   if(data.unsupported===true)return failure('unsupported')
   const metrics=(data.metrics??[]).filter(m=>m&&['balance','spend','tokens','quota','requests'].includes(m.kind)&&Number.isFinite(m.value))
@@ -91,24 +91,50 @@ function presented(data,adapter){
   if(data.issues?.length)linesUi.push(message('usage.query.partial'))
   return {kind:'account',status:'ready',title:adapter.label,titleUi:null,adapter:adapter.id,metrics,details:descriptors.map(zhUi),detailsUi:descriptors,lines:linesUi.map(zhUi),linesUi,windows:metrics.filter(m=>Number.isFinite(m.resetAt)).map(m=>({label:typeof metricLabel(m)==='string'?metricLabel(m):zhUi(metricLabel(m)),labelUi:typeof metricLabel(m)==='object'?metricLabel(m):null,resetAt:m.resetAt})),prices:data.prices??[],pricingUnavailable:!!data.pricingUnavailable,issues:data.issues??[]}
 }
-export function createUsageReader(ctx,{fetch:transport=globalThis.fetch,now=Date.now,environment=process.env}={}) {
+export function createUsageReader(ctx,{fetch:transport=globalThis.fetch,now=Date.now,environment=process.env,home='',agyRunner}={}) {
   const read=async (route,signal,config={},options={})=>{
     const info=providerInfo(ctx,route),profile=profileFor(config,route,info)
     if(profile.adapter==='none')return failure('disabled')
     signal?.throwIfAborted()
-    if(route.provider==='antigravity-acp'){
-      const antigravity=service(ctx,'remote.antigravity')
-      if(typeof antigravity?.readQuota!=='function')return unknownUsage('antigravity','请启用 Antigravity (ACP) 插件并在设置中登录账号',ui('usage.antigravityLogin'))
-      const payload={...(route.model?{model:route.model}:{}),...(options?.force===true?{force:true}:{})}
-      const query=Promise.resolve().then(()=>antigravity.readQuota(payload))
-      let snapshot
-      if(signal){
-        let onAbort
-        const aborted=new Promise((_,reject)=>{onAbort=()=>reject(signal.reason);if(signal.aborted)onAbort();else signal.addEventListener('abort',onAbort,{once:true})})
-        try{snapshot=await Promise.race([query,aborted])}finally{signal.removeEventListener('abort',onAbort)}
-      }else snapshot=await query
-      signal?.throwIfAborted()
-      return antigravityQuota(snapshot,route.model)
+    if(isAntigravityProvider(route.provider)){
+      const agConfig=antigravitySettings(config?.antigravity)
+      const antigravity=agConfig.mode==='standalone'?null:(service(ctx,'antigravity')??service(ctx,'remote.antigravity'))
+      if(typeof antigravity?.readQuota==='function'){
+        const payload={...(route.model?{model:route.model}:{}),...(options?.force===true?{force:true}:{})}
+        const query=Promise.resolve().then(()=>antigravity.readQuota(payload))
+        let snapshot
+        try{
+          if(signal){
+            let onAbort
+            const aborted=new Promise((_,reject)=>{onAbort=()=>reject(signal.reason);if(signal.aborted)onAbort();else signal.addEventListener('abort',onAbort,{once:true})})
+            try{snapshot=await Promise.race([query,aborted])}finally{signal.removeEventListener('abort',onAbort)}
+          }else snapshot=await query
+        }catch(error){
+          if(signal?.aborted)throw error
+          const msg=error instanceof Error?error.message:String(error??'')
+          if(/账号不存在|未登录|not signed|token-missing/i.test(msg))return antigravityQuota({status:'error',error:{code:'token-missing'}},route.model)
+          throw error
+        }
+        signal?.throwIfAborted()
+        if(snapshot&&typeof snapshot==='object'&&'ok' in snapshot&&!('groups' in snapshot)){
+          snapshot=snapshot.ok?snapshot.value:{status:'error',error:{code:'request-failed'}}
+        }
+        return antigravityQuota(snapshot,route.model)
+      }
+      if(agConfig.mode!=='host-only'&&(home||agyRunner)){
+        const snapshot=await readAntigravityCliQuota({
+          config:agConfig,
+          kujiraHome:home,
+          force:options?.force===true,
+          signal,
+          now,
+          env:environment,
+          ...(agyRunner?{runner:agyRunner}:{}),
+        })
+        signal?.throwIfAborted()
+        return antigravityQuota(snapshot,route.model)
+      }
+      return unknownUsage('antigravity','请启用 Antigravity (ACP) 插件或在 Kujira 设置中配置独立兜底',ui('usage.antigravityLogin'))
     }
     if(route.provider==='codex-local'){
       const connection=service(ctx,'connection')
@@ -152,10 +178,10 @@ export function createUsageReader(ctx,{fetch:transport=globalThis.fetch,now=Date
       const value=typeof secret?.value==='string'&&secret.value?secret.value:null
       credentialCache.set(ref,value);return value
     }
-    const permissionFailure=()=>failure('permission-needed',adapter.id==='openai'?'usage.query.openai-permission-needed':adapter.id==='google'?'usage.query.google-permission-needed':'usage.query.permission-needed')
-    const missingCredential=()=>adapter.id==='openai'?failure('configuration-needed','usage.query.openai-not-connected'):adapter.id==='google'?failure('configuration-needed','usage.query.google-not-connected'):permissionFailure()
+    const permissionFailure=()=>failure('permission-needed',adapter.id==='openai'?'usage.query.openai-permission-needed':'usage.query.permission-needed')
+    const missingCredential=()=>adapter.id==='openai'?failure('configuration-needed','usage.query.openai-not-connected'):permissionFailure()
     const explicit=profile.credentialRef
-    if(adapter.requiredFields?.some(field=>!profile[field]))return adapter.id==='google'?missingCredential():failure('configuration-needed')
+    if(adapter.requiredFields?.some(field=>!profile[field]))return failure('configuration-needed')
     // Administration permissions are independent from model inference keys.
     if(adapter.auth!=='inference'&&!explicit)return missingCredential()
     let credentialRef=explicit??info.credentialRef
@@ -181,19 +207,17 @@ export function createUsageReader(ctx,{fetch:transport=globalThis.fetch,now=Date
       const authHeaders=skipAuth?{}:(adapter.headers?adapter.headers(key):adapter.auth==='signed'?{}:{Authorization:`Bearer ${key}`})
       const headers={...authHeaders,...(fetchOptions.body&&!fetchOptions.headers?.['content-type']?{'content-type':'application/json'}:{}),...fetchOptions.headers}
       const response=await transport(target,{...fetchOptions,headers,signal,redirect:'error'})
-      if(!response.ok){
-        const error=new Error('query-failed');error.status=response.status
-        throw error
-      }
+      if(!response.ok){const error=new Error('query-failed');error.status=response.status;throw error}
       return response.json()
     }
     try{const data=await adapter.read({request,profile,route,baseURL:info.baseURL,now:now(),resolveCredential});signal?.throwIfAborted();return {...presented(data,adapter),checkedAt:now()}}
-    catch(error){if(signal?.aborted)throw error;if(error.status===401||error.status===403||error.message==='credentials-required')return permissionFailure();if(error.message==='invalid-project'||error.message==='invalid-billing-table')return failure('configuration-needed');if(error.status===404)return failure('unsupported');throw error}
+    catch(error){if(signal?.aborted)throw error;if(error.status===401||error.status===403||error.message==='credentials-required')return permissionFailure();if(error.status===404)return failure('unsupported');throw error}
   }
   const describe=(route,config,snapshot)=>{
     const info=providerInfo(ctx,route,snapshot),profile=profileFor(config,route,info),adapter=adapterFor(info,profile),origin=originOf(info.baseURL)
-    const hostAccount=['deepseek-account','codex-local','antigravity-acp'].includes(route.provider)
-    if(hostAccount)return {provider:route.provider,model:route.model,origin:null,hostAccount:true,adapter:profile.adapter==='none'?null:route.provider,autoAdapter:route.provider,profile,priceKey:route.provider+'/'+route.model,price:config.modelPrices?.[route.provider+'/'+route.model]??null,adapters:[{id:route.provider,label:route.provider==='codex-local'?'Codex':route.provider==='antigravity-acp'?'Antigravity':'DeepSeek',auth:'host',capabilities:[route.provider==='deepseek-account'?'balance':'quota'],requiredFields:[],optionalFields:[],available:true}]}
+    const isAgy=isAntigravityProvider(route.provider)
+    const hostAccount=['deepseek-account','codex-local'].includes(route.provider)||isAgy
+    if(hostAccount)return {provider:route.provider,model:route.model,origin:null,hostAccount:true,adapter:profile.adapter==='none'?null:route.provider,autoAdapter:route.provider,profile,priceKey:route.provider+'/'+route.model,price:config.modelPrices?.[route.provider+'/'+route.model]??null,adapters:[{id:route.provider,label:route.provider==='codex-local'?'Codex':isAgy?'Antigravity':'DeepSeek',auth:'host',capabilities:[route.provider==='deepseek-account'?'balance':'quota'],requiredFields:[],optionalFields:[],available:true}]}
     return {provider:route.provider,model:route.model,profileKey:profileKeyFor(route,info),origin,endpoint:origin?origin+new URL(info.baseURL).pathname:null,inferenceCredentialRef:info.credentialRef??null,pricingReference:PRICE_REFERENCES[origin]?{url:PRICE_REFERENCES[origin],checkedAt:'2026-10-29',kind:'reference-only'}:null,adapter:adapter?.id??null,autoAdapter:adapterFor(info,{adapter:'auto'})?.id??null,profile,priceKey:route.provider+'/'+route.model,price:config.modelPrices?.[route.provider+'/'+route.model]??null,adapters:Object.entries(USAGE_ADAPTERS).map(([id,a])=>({id,label:a.label,auth:a.auth,thirdParty:!!a.explicitOnly,configurationSupported:true,capabilities:a.capabilities,requiredFields:a.requiredFields??[],optionalFields:a.optionalFields??(a.auth==='signed'?['sessionTokenRef']:[]),docsUrl:a.docsUrl,available:matchesModel(id,info)&&(a.origins.includes(origin)||!!(a.explicitOnly&&origin))}))}
   }
   read.describe=(route,config={})=>describe(route,config)

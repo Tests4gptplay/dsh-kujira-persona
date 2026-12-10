@@ -1,12 +1,24 @@
 # Kujira · AI 角色与世界
 
-**安装 / 升级：** `github:Tests4gptplay/dsh-kujira-persona#v2.4.5` · [下载 2.4.5 安装包](https://github.com/Tests4gptplay/dsh-kujira-persona/releases/download/v2.4.5/dsh-kujira-persona-2.4.5.tgz) · [安装步骤](#安装与升级)
+**安装 / 升级：** `github:Tests4gptplay/dsh-kujira-persona#v2.4.6` · [下载 2.4.6 安装包](https://github.com/Tests4gptplay/dsh-kujira-persona/releases/download/v2.4.6/dsh-kujira-persona-2.4.6.tgz) · [安装步骤](#安装与升级)
 
 <!-- ACCOUNT-VALIDATION-WEB-ONLY:START -->
-**账户查询验证范围：Codex 与 OpenAI API 已获用户验证；其他来源待用户验证反馈。**
+**账户查询验证范围：Codex、Antigravity (ACP / CLI) 与 OpenAI API 已获验证；其他来源待用户验证反馈。**
 
-**Account-query validation: Codex and OpenAI API have been user-verified; other sources await user validation and feedback.**
+**Account-query validation: Codex, Antigravity (ACP / CLI) and OpenAI API have been verified; other sources await user validation and feedback.**
 <!-- ACCOUNT-VALIDATION-WEB-ONLY:END -->
+
+## 2.4.6：Antigravity 独立 CLI 兜底与账户下拉状态持久化 / Antigravity standalone CLI fallback & dropdown persistence
+
+- **Antigravity 独立 CLI 兜底（Windows / macOS / Linux）：** 优先复用宿主 Antigravity 插件服务（`antigravity.readQuota`），无插件查询能力或使用其他第三方 ACP 插件时自动回退调用本机官方 `agy usage --json`，支持自动／独立／仅宿主三档模式与系统默认／Kujira 隔离／自定义账号目录。
+- **统一账户设置入口与下拉即时保存：** 在设置页「公司与接入方式」下拉菜单新增 `Gemini · Antigravity · ACP / CLI 兜底` 并在下方「账户查询」内联展示状态、登录与测试操作；下拉选项选中后即刻保存当前显示状态，重新打开设置或重启 DSH 后保持不变。
+- **精简 Gemini 接入方案：** 移除依赖 GCP 结算账号的 Google Gemini API（Cloud Monitoring / BigQuery）查询，普通 Gemini API 静默跳过查询，聚焦 Antigravity ACP 与独立 CLI 兜底。
+- **宿主凭据注入修复与开源鸣谢：** 客户端补齐 `@deepseek-ai/dsh-api-remotes` 依赖声明；在 `NOTICE.md` 补充对 `AlaIchhe/dsh-antigravity-acp`（MIT）接口与思路参考的开源署名。
+
+- **Antigravity standalone CLI fallback (Windows / macOS / Linux):** Reuses the Host Antigravity plugin (`antigravity.readQuota`) when present and falls back to local official `agy usage --json` otherwise, supporting `auto` / `standalone` / `host-only` modes plus system, Kujira-isolated, and custom account directories.
+- **Unified account dropdown & immediate state persistence:** Added `Gemini · Antigravity · ACP / CLI fallback` directly inside Settings → Company and connection method with inline controls under Account lookup; dropdown selections now save immediately and persist across reloads and restarts.
+- **Streamlined Gemini lookup:** Removed the GCP billing-gated Google Gemini API (Cloud Monitoring / BigQuery) adapter; plain Gemini API endpoints stay silently unsupported while Antigravity ACP + CLI fallback handles quota tracking.
+- **Host credential injection & attribution:** Declared `@deepseek-ai/dsh-api-remotes` in client injection metadata and added MIT reference attribution for `AlaIchhe/dsh-antigravity-acp` in `NOTICE.md`.
 
 ## 2.4.5：原始模型名称、Antigravity 与 Google Gemini 官方计费 / Original model names, Antigravity & Google Gemini billing
 
@@ -66,11 +78,7 @@ Kujira 将共同世界观与通用偏好、各角色独立的性格和记忆、�
 
 未完成的更新可以稍后继续；保存并重新读取确认后，再清理本次更新内容与通知。已经完成的更新不会因普通重启重复出现；关闭 AI 编辑时保留待处理事项，不绕过你的权限设置。独立记忆、日记和美术资源不会因此重写。
 
-工具、目录与恢复机制的技术说明见 [改动与依据](https://github.com/Tests4gptplay/dsh-kujira-persona/blob/2b25e9aa476411dca0244a733841c3ff4a1c3216/docs/testing/CHANGES.md)。
-
-## 2.3.1 更新
-
-修复桌宠在 Windows 桌面与 DSH 页面内切换后消失的问题。直接修改显示位置即可切换，不需要取消后重新勾选“启用桌宠”；切换过程保留启用状态和当前会话。
+工具、目录与恢复机制的技术说明见 [改动与依据](https://github.com/Tests4gptplay/dsh-kujira-persona/blob/2b25e9aa476411dca0244a733841c3ff4a1c3216/docs/testing/CHANGES.md)。更早版本（2.4.0 以前）的更新记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 世界观与人物
 
@@ -86,7 +94,7 @@ Kujira 将共同世界观与通用偏好、各角色独立的性格和记忆、�
 
 ### 当前默认规则：共同设定、个人记忆与隐私
 
-2.3.0 延续共同世界观、角色档案和独立日记的分层：
+Kujira 采用共同世界观、角色档案和独立日记的分层：
 
 - **共同世界观 `world`：** 公共人物背景，以及明确适用于所有角色的共同习惯、项目共识和经确认可共享的经验；共同要求与人物背景分开记录。
 - **角色档案 `persona`：** 当前角色的性格、表达方式、个人偏好、针对性纠正和记忆；范围不明的要求先保留在当前角色，不自动推广到其他角色。
@@ -98,7 +106,7 @@ Kujira 将共同世界观与通用偏好、各角色独立的性格和记忆、�
 
 规则原文见 [共同世界观与隐私边界](world/00-共同世界观.md#隐私与公开边界)、[分层与长期偏好保存说明](instructions/README.md)及各角色的学习规则与记忆文件（如 [GPT 学习规则](personas/gpt/70-学习规则.md)）。这些规则是当前版本沿用的默认设置；**AI 日记与睡眠整理仍是两个独立、默认关闭的选项，需分别勾选开启相应功能。**
 
-## 2.3.0：模型联动桌宠与新版动作
+## 模型联动桌宠与动作
 
 只显示一只桌宠：切换当前前台对话的模型，就让这一只换成对应形象；同一家族的不同版本沿用同一人物。用户明确指定的角色优先，通过对话修改模型绑定后，桌宠会跟随更新。其他会话和后台子代理的活动不会接管前台桌宠。
 
@@ -107,17 +115,6 @@ Kujira 将共同世界观与通用偏好、各角色独立的性格和记忆、�
 桌宠默认关闭，可以在 DSH 设置 → Kujira · 人设中开启“启用桌宠”。用户明确绑定的角色优先。支持页面内显示、Windows x64 原生桌面窗口（需要 .NET Framework 4.8），以及 Linux/macOS 的 Electron 伴随窗口适配。Linux/macOS 需要可用的 Electron 运行时：默认使用 PATH 中的 `electron`，也可通过 `KUJIRA_ELECTRON_EXECUTABLE` 指定可执行文件（macOS 支持 Electron.app 路径）；安装包不内置 Electron。页面位置和桌面位置分别保存。设置包括角色与气泡大小、活动程度、减少动态、提示音、位置重置，以及余额／套餐和工作统计各自的显示开关。关闭桌宠后，原有人设、世界观和对话修改功能仍可使用。
 
 在桌宠或气泡上点击右键，可分别显示／隐藏桌宠、显示／隐藏气泡，或同时关闭两者。只显示气泡时仍可拖动；全部隐藏后，可从 Kujira 设置页重新显示。页面菜单使用 DSH 官方菜单组件；Windows 原生菜单同步当前皮肤的圆角、字体、间距、边框与配色。
-
-### 2.3.0 动作更新
-
-相较 2.2.3，本版共**新增与修整 25 项状态动画**：其中 **13 项通用工具动作由静态改为持续循环**，另有 **12 项测试、检索、思考、编辑、回复等专用动作更新**。
-
-- **Qwen：** 阅读检索动作加入翻页、对照、回翻与继续阅读的完整往返。
-- **GPT：** 通用工具状态使用连续打字动作，测试状态更新为检查单动作。
-- **Gemini、Mistral：** 改善低头棋盘操作与读书思考时的视线、手部和道具表现。
-- **MiniMax、混元：** 修整回复时的手部方向与连续性，以及编辑动作中的抬起检查表现。
-
-全部图集做无损体积优化，保持像素、透明度、色彩信息和尺寸；原有互动、状态切换及减少动态设置继续保留。
 
 ### 任务状态与动作
 
@@ -137,7 +134,7 @@ GPT、DeepSeek 等角色提供独立的工作与互动动作，其他角色也�
 
 这些数字采用 DSH 底栏的统计口径：轮次和步骤按会话累计，生成速度根据解码时间与输出 Token 计算；缓存读、缓存写、未缓存输入与输出按各自类别计数。
 
-“上下文已用比例”表示当前上下文窗口的占用情况。任务状态、任务清单进度与账户信息分别显示。DeepSeek 接入显示余额，Codex Native 接入显示套餐窗口余量；各账户按 DSH 提供的接口展示相应数据。
+“上下文已用比例”表示当前上下文窗口的占用情况。任务状态、任务清单进度与账户信息分别显示。DeepSeek 接入显示余额，Codex Native 与 Antigravity (ACP / CLI) 接入显示套餐窗口余量；各账户按 DSH 提供的接口或官方 CLI 展示相应数据。
 
 工作统计直接使用 DSH 已有的会话数据。余额／套餐有独立的查询与刷新设置；临时查询失败时，会保留并标明上次结果。
 
@@ -161,15 +158,13 @@ GPT、DeepSeek 等角色提供独立的工作与互动动作，其他角色也�
 
 试玩使用与插件一致的播放器和动画图集，提供任务阶段的交互预览；插件在 DSH 中接收实际任务状态。[试玩构建脚本](https://github.com/Tests4gptplay/dsh-kujira-persona/blob/main/scripts/qa/build-playable.mjs)与[功能检查记录](https://github.com/Tests4gptplay/dsh-kujira-persona/blob/main/docs/development/PROGRESS_20261024.md)可在源码仓库查看。
 
-## 2.3.0：人物档案与实验性日记
+## 人物档案与实验性日记
 
 在 DSH **设置 → Kujira · 人设** 中统一调整桌宠，打开共同世界观、基础人设和每个角色的本机档案文件夹。页面显示各目录的占用大小及档案总计；进入该页或点击“刷新文件夹大小”时统计，不持续扫描磁盘。
 
 修改世界观、人物性格、记忆、角色绑定或档案存放位置，请在 DSH 对话中直接告诉 AI。气泡大小滑块按比例缩放整个信息气泡，包括标题、任务、进度、统计和账户信息。
 
 ### 实验性功能：AI 日记
-
-2.3.0 修复并发追加时的摘要竞争，并加强中断重试的恢复记录：同一操作重试不重复追加正文，尚未提交的摘要保留待整理。
 
 在设置页最下方的 **实验性功能 → AI 日记** 中开启，默认关闭。各角色拥有独立日记，AI 自主决定何时记录与检索。大日记按角色与日期续写，支持关键词搜索和分段读取；每次写入后由 AI 整理简短摘要，摘要随当前角色上下文使用。
 
@@ -181,17 +176,17 @@ GPT、DeepSeek 等角色提供独立的工作与互动动作，其他角色也�
 
 ## 安装与升级
 
-当前版本：**2.4.5**。安装包与固定标签均已包含运行文件，无需编译。
+当前版本：**2.4.6**。安装包与固定标签均已包含运行文件，无需编译。
 
 **选择安装来源：** GitHub 标签、Release 安装包与无 scope npm 包使用同一插件标识 `dsh-kujira-persona`。旧 GitHub 用户可继续原来源，或用同名 npm 包原地更新。已安装 `@tests4gptplay/dsh-kujira-persona` 的用户继续使用原包名。只保留一个 Kujira 安装项，不要同时安装两种包名。
 
 **首次安装（Desktop）：** 打开侧栏 **插件 → 添加插件**（箭头菜单的 **安装第三方插件** 也可进入），把下面一整行填入 **包名或地址**，点击 **安装**，核对版本后点击 **立即启用**。
 
 ```text
-github:Tests4gptplay/dsh-kujira-persona#v2.4.5
+github:Tests4gptplay/dsh-kujira-persona#v2.4.6
 ```
 
-**npm 安装：** 可在 **包名或地址** 中填入 `dsh-kujira-persona@2.4.5`；已安装带 scope 包名的用户使用 `@tests4gptplay/dsh-kujira-persona@2.4.5`。两种包名选择一种，与已有安装保持一致。
+**npm 安装：** 可在 **包名或地址** 中填入 `dsh-kujira-persona@2.4.6`；已安装带 scope 包名的用户使用 `@tests4gptplay/dsh-kujira-persona@2.4.6`。两种包名选择一种，与已有安装保持一致。
 
 **升级已有插件：** 使用与已有插件标识一致的新版地址或 npm 包名原地更新，成功后核对版本并启用；已有设置与用户文件保留。若宿主提示已安装或要求先卸载，再按提示仅卸载对应插件条目并安装新版，不清除 DSH 数据或手工删除插件目录。是否需要重启以 DSH 提示为准；需要时完全退出并重新打开（Desktop 包括托盘）。
 
@@ -202,13 +197,13 @@ github:Tests4gptplay/dsh-kujira-persona#v2.4.5
 **备用安装包：** 将下面的 `.tgz` 直链填入同一个 **包名或地址**；也可下载后填写文件的完整绝对路径，无需解压。该路径应属于运行 DSH 的电脑。
 
 ```text
-https://github.com/Tests4gptplay/dsh-kujira-persona/releases/download/v2.4.5/dsh-kujira-persona-2.4.5.tgz
+https://github.com/Tests4gptplay/dsh-kujira-persona/releases/download/v2.4.6/dsh-kujira-persona-2.4.6.tgz
 ```
 
 **Web：** 在运行服务的环境中执行。升级前停止对应 Web profile，成功后重新启动；Web 与 Desktop 分别安装。
 
 ```sh
-dsh plugin --profile web add 'github:Tests4gptplay/dsh-kujira-persona#v2.4.5'
+dsh plugin --profile web add 'github:Tests4gptplay/dsh-kujira-persona#v2.4.6'
 ```
 
 备用时将命令中的来源换成上面的 `.tgz` 直链或下载文件的完整绝对路径。
@@ -235,19 +230,19 @@ Linux/macOS 桌面显示使用 Electron 伴随窗口，需要可用的 Electron 
 
 本插件是非官方同人项目。基础资料来自 [AI-gijinka 资料库](https://github.com/Tests4gptplay/ai-gijinka-art-world) 与社区作品的共性整理，人物和世界观都可以继续改写。
 
-DeepSeek 形象署名链：上善无形 → ZipZipPipe；MiMo 形象作者：甶丶。其余来源与署名见 [NOTICE.md](NOTICE.md) 和 [资料来源](world/_资料来源.md)，许可见 [LICENSE](LICENSE)。版本变化见 [更新记录](https://github.com/Tests4gptplay/dsh-kujira-persona/blob/main/CHANGELOG.md)。
+DeepSeek 形象署名链：上善无形 → ZipZipPipe；MiMo 形象作者：甶丶。Antigravity (ACP) 额度联动与独立兜底方案参考了 [AlaIchhe/dsh-antigravity-acp](https://github.com/AlaIchhe/dsh-antigravity-acp)（MIT）的接口约定与设计思路，模块由 Kujira 独立重写。其余来源与署名见 [NOTICE.md](NOTICE.md) 和 [资料来源](world/_资料来源.md)，许可见 [LICENSE](LICENSE)。完整版本变化（含 2.4.0 以前的历史更新）见 [更新记录](https://github.com/Tests4gptplay/dsh-kujira-persona/blob/main/CHANGELOG.md)。
 
 ### 余额、费用与用量 / Account queries and usage
 
-设置最底部的「公司与接入方式」只列现有 AI 接入中需要额外配置的查询方案，按实际服务端来源与查询账户匹配。费用按组织、项目或接口支持的账户范围汇总，无需在 Kujira 单独选择对话模型；套餐额度按服务要求匹配适用模型。自动查询不重复列菜单；无对应方案时隐藏账户信息栏。
+设置最底部的「公司与接入方式」按已有 AI 接入列出需要额外配置的查询方案（包含 `Gemini · Antigravity · ACP / CLI 兜底`），按实际服务端来源与查询账户匹配；下拉选择变更后会立即保存当前显示状态。费用按组织、项目或接口支持的账户范围汇总，无需在 Kujira 单独选择对话模型；套餐额度按服务要求匹配适用模型。自动查询不重复列菜单；无对应方案时隐藏账户信息栏。
 
-DeepSeek、Moonshot 中国和 OpenRouter 普通 key 查询可以复用现有模型凭据。OpenAI/Anthropic 组织消费与用量、xAI 月消费、Mistral 企业预算、OpenRouter Management、GLM Coding、MiniMax 精确模型套餐与 Ark 个人 Agent Plan 按各自权限设置。选择方案后显示对应字段和指南。用户输入的独立查询凭据交给 DSH 现有凭据服务保存，Kujira 只保存引用，不覆盖模型推理密钥。
+DeepSeek、Moonshot 中国和 OpenRouter 普通 key 查询可以复用现有模型凭据。Antigravity (ACP) 优先复用宿主 Antigravity 插件的 `antigravity.readQuota`，未安装宿主查询插件或使用第三方 ACP 插件时可回退调用本机官方 `agy usage --json`（支持 Windows / macOS / Linux 三平台路径与独立隔离账号目录）。OpenAI/Anthropic 组织消费与用量、xAI 月消费、Mistral 企业预算、OpenRouter Management、GLM Coding、MiniMax 精确模型套餐与 Ark 个人 Agent Plan 按各自权限设置。选择方案后在下方「账户查询」内联显示对应字段、状态与操作。用户输入的独立查询凭据交给 DSH 现有凭据服务保存，Kujira 只保存引用，不覆盖模型推理密钥。
 
-通用云账单功能已移除。Claude Code 订阅不作为 Anthropic API 查询。第三方兼容项仅用于已有明确同源兼容配置，并标注「第三方」；不会把官方凭据自动发往异站。
+通用云账单功能已移除。Claude Code 订阅不作为 Anthropic API 查询；普通 Gemini Developer API 不接入需 GCP 结算账号的云监控查询。第三方兼容项仅用于已有明确同源兼容配置，并标注「第三方」；不会把官方凭据自动发往异站。
 
 OpenAI 显示官方已记录的本月费用与 Completions 用量，按 UTC 月份统计；官方余额与账单页面入口位于设置页。提供余额接口的服务继续显示其可用余额。余额、费用、用量及套餐／预算额度分别标注，不使用会话 Token 推算账户余额。
 
-The bottom **Company and connection method** selector lists supported account queries needing extra setup. Costs cover the organization, project or account scope provided by the service, without a separate conversation-model selection; model-specific plans follow their supported models. Automatic queries are not listed again, and unsupported account sections are hidden. The DSH Host stores independent query credentials; Kujira keeps references and preserves model inference keys. OpenAI shows recorded monthly costs and Completions usage in UTC, with its official balance and billing link in Settings. Balance, costs, usage and plan allowances remain distinct. Generic cloud billing is removed, and explicit same-origin third-party compatibility stays labeled.
+The bottom **Company and connection method** selector lists supported account queries needing extra setup (including **Gemini · Antigravity · ACP / CLI fallback**) and persists dropdown selections immediately. Costs cover the organization, project or account scope provided by the service, without a separate conversation-model selection; model-specific plans follow their supported models. Antigravity reuses the Host `antigravity.readQuota` service when available and falls back to local official `agy usage --json` across Windows, macOS, and Linux (with isolated account login support). Automatic queries are not listed again, and unsupported account sections (including plain Gemini Developer API) stay hidden. The DSH Host stores independent query credentials; Kujira keeps references and preserves model inference keys. OpenAI shows recorded monthly costs and Completions usage in UTC, with its official balance and billing link in Settings. Balance, costs, usage and plan allowances remain distinct. Generic cloud billing is removed, and explicit same-origin third-party compatibility stays labeled.
 
 ## 支持项目 / Support
 

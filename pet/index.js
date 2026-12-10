@@ -2,12 +2,15 @@ import { desktopPlatform } from './companion/launch-spec.mjs'
 import { ui, uiError, projectUiState, uiLanguage } from './ui-messages.js'
 /** Optional companion. Persona editing and prompt assembly do not depend on it. */
 import { readFile,writeFile,rename,rm,lstat,mkdir } from 'node:fs/promises'
+import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { dirname,join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { STATS_KEYS } from './stats.js'
 import { PetController } from './controller.js'
+import { antigravityQuota } from './model.js'
 import { createUsageReader } from './usage.js'
+import { antigravitySettings,buildAgyEnv,clearAntigravityQuotaCache,inspectAntigravityStatus,isAntigravityProvider,kujiraAntigravityHome,logoutKujiraAntigravity,readAntigravityCliQuota,resolveAgyBinary } from './usage-antigravity.js'
 import { NativePet } from './native.js'
 import { artFor } from './art.js'
 import { createFolderBrowser } from './folders.js'
@@ -41,10 +44,61 @@ export async function applyNativeAction(controller,message){
 }
 export function applyPet(ctx,{catalog,home,folders={worldDir:join(home,'world'),personasDir:join(home,'personas')},ensureFolder,ensureSeeded,diary,sleep}){
   ctx.inject(['sessions','agents','sessionQuery','connection','webServer'],scope=>{
-    const path=join(home,'kujira-pet.json'),assets=new Map(),streams=new Set()
-    const usageReader=createUsageReader(scope)
+    const path=join(home,'kujira-pet.json'),assets=new Map(),streams=new Set(),oauthSessions=new Map()
+    const usageReader=createUsageReader(scope,{home})
     const folderBrowser=createFolderBrowser({...folders,catalog,ensureFolder,ensureSeeded})
     let closed=false,controller=null,native=null,rendererChoice='',menuTheme=null,desktopLocale='zh',offState=()=>{},offEvent=()=>{},offAssistant=()=>{},offStatus=()=>{},offSession=()=>{},offCatalog=()=>{}
+    const closeOAuthSession=id=>{
+      const session=oauthSessions.get(id)
+      if(!session)return
+      clearTimeout(session.timer)
+      try{session.child?.kill?.()}catch{}
+      session.child=null
+    }
+    const startAntigravityLogin=async(config,payload)=>{
+      const ag=antigravitySettings({...config?.antigravity,...(payload?.cliPath!==undefined?{cliPath:payload.cliPath}:{})})
+      const cliPath=resolveAgyBinary(ag.cliPath)
+      if(!cliPath)throw new Error('agy-cli-missing')
+      const kujiraDir=kujiraAntigravityHome(home)
+      if(!kujiraDir)throw new Error('kujira-home-missing')
+      await mkdir(kujiraDir,{recursive:true,mode:0o700})
+      const sessionId=randomUUID()
+      const session={id:sessionId,status:'pending',error:'',authUrl:'',server:null,child:null,timer:null}
+      oauthSessions.set(sessionId,session)
+      const child=spawn(cliPath,['login'],{
+        stdio:['ignore','pipe','pipe'],
+        env:buildAgyEnv({homeDir:kujiraDir}),
+        windowsHide:true,
+        shell:process.platform==='win32'&&/\.(?:cmd|bat)$/i.test(cliPath),
+      })
+      session.child=child
+      let output=''
+      const onData=chunk=>{
+        output+=String(chunk)
+        const m=/https:\/\/accounts\.google\.com\/[^\s"'<>]+/.exec(output)
+        if(m?.[0]&&!session.authUrl)session.authUrl=m[0].replace(/[).,;\\]+$/,'')
+      }
+      child.stdout?.on('data',onData)
+      child.stderr?.on('data',onData)
+      session.timer=setTimeout(()=>{
+        if(session.status==='pending'){session.status='error';session.error='login-timeout'}
+        closeOAuthSession(sessionId)
+      },5*60*1000)
+      child.on('error',()=>{
+        if(session.status==='pending'){session.status='error';session.error='agy-launch-failed'}
+        closeOAuthSession(sessionId)
+      })
+      child.on('close',code=>{
+        clearTimeout(session.timer)
+        session.child=null
+        if(session.status!=='pending')return
+        if(code!==0){session.status='error';session.error='agy-login-failed';return}
+        clearAntigravityQuotaCache()
+        session.status='ready'
+        if(!closed&&controller&&isAntigravityProvider(controller.route?.provider))void controller.refresh({force:true})
+      })
+      return {sessionId}
+    }
     const ready=(async()=>{
       let config={}
       try{config=JSON.parse(await readFile(path,'utf8'))}catch(e){if(e.code!=='ENOENT')scope.logger?.warn?.('Kujira 桌宠设置暂时无法读取，保持关闭')}
@@ -82,6 +136,7 @@ export function applyPet(ctx,{catalog,home,folders={worldDir:join(home,'world'),
       offSession=ctx.on('session/disposed',session=>controller.forgetSession(session),{global:true})
       offStatus=ctx.on('agent/status',event=>controller.status(event),{global:true})
       offAssistant=ctx.on('agent/assistant-stream',event=>controller.assistantFrame(event),{global:true})
+      try{scope.inject(['antigravity'],()=>{if(!closed&&isAntigravityProvider(controller?.route?.provider))void controller.refresh()})}catch{}
       render(controller.snapshot());return controller
     })().catch(()=>{scope.logger?.warn?.('Kujira 桌宠未启动，人设功能继续可用');return null})
     const endPointError=(endpoint,e)=>endpoint.startsWith('diary-')?(e?.message??'未能完成日记设置，请重试'):endpoint==='config'&&e?.code==='kujira-config-save'?e.message:endpoint==='open-folder'?'无法打开文件夹：'+(e?.message??'请检查文件管理器与访问权限'):endpoint==='folders'?'读取文件夹大小失败：'+(e?.message??'请检查目录权限'):'未能完成这次设置，请重试'
@@ -115,7 +170,30 @@ export function applyPet(ctx,{catalog,home,folders={worldDir:join(home,'world'),
               value=usageReader.describeMany(payload.routes,c.config);break
             }
             const route={...c.route};if(payload?.provider&&payload?.model){if(typeof payload.provider!=='string'||typeof payload.model!=='string'||payload.provider.length>512||payload.model.length>512)throw new Error('invalid-route');route.provider=payload.provider;route.model=payload.model}
-            value=endpoint==='usage-info'?usageReader.describe(route,c.config):await usageReader(route,AbortSignal.timeout(route.provider==='antigravity-acp'?45000:10000),c.config,{force:true});break
+            value=endpoint==='usage-info'?usageReader.describe(route,c.config):await usageReader(route,AbortSignal.timeout(isAntigravityProvider(route.provider)?45000:10000),c.config,{force:true});break
+          }
+          case 'antigravity-status':{
+            const hostSvc=scope.get('antigravity')??scope.get('remote.antigravity')
+            const ag=antigravitySettings({...c.config.antigravity,...(payload?.cliPath!==undefined?{cliPath:payload.cliPath}:{})})
+            value=await inspectAntigravityStatus({hostPluginAvailable:typeof hostSvc?.readQuota==='function',config:ag,kujiraHome:home});break
+          }
+          case 'antigravity-login':{
+            value=await startAntigravityLogin(c.config,payload);break
+          }
+          case 'antigravity-login-status':{
+            const session=oauthSessions.get(String(payload?.sessionId??''))
+            value=session?{status:session.status,error:session.error,authUrl:session.authUrl}:{status:'error',error:'session-not-found'};break
+          }
+          case 'antigravity-logout':{
+            value=await logoutKujiraAntigravity({config:c.config.antigravity,kujiraHome:home})
+            if(isAntigravityProvider(c.route?.provider))void c.refresh({force:true})
+            break
+          }
+          case 'antigravity-test':{
+            const ag=antigravitySettings(payload?.antigravity??c.config.antigravity)
+            const snapshot=await readAntigravityCliQuota({config:ag,kujiraHome:home,force:true,signal:AbortSignal.timeout(45000)})
+            const targetModel=typeof payload?.model==='string'&&payload.model.trim()?payload.model.trim():(isAntigravityProvider(c.route?.provider)?c.route.model:'')
+            value=antigravityQuota(snapshot,targetModel);break
           }
           case 'ui-locale':
             desktopLocale=uiLanguage(payload?.locale);if(rendererChoice==='desktop')native.send({...projectUiState(c.snapshot(),desktopLocale),menuTheme});value=c.snapshot();break
@@ -132,7 +210,7 @@ export function applyPet(ctx,{catalog,home,folders={worldDir:join(home,'world'),
         return {ok:true,value}
       }catch(e){return {ok:false,error:{code:e?.code==='kujira-config-save'?'kujira-config-save':'kujira-pet',message:endPointError(endpoint,e),ui:endpointErrorUi(endpoint,e),details:{issues:[]}}}}
     }
-    for(const endpoint of ['state','usage-info','account-query','config','select','refresh','folders','open-folder','menu-theme','ui-locale','diary-settings','diary-config','diary-open-folder','diary-front'])scope.connection.fetch.register({path:'/api/kujira-pet/'+endpoint,methods:['POST'],requestBody:'buffered',fetch:async request=>{
+    for(const endpoint of ['state','usage-info','account-query','antigravity-status','antigravity-login','antigravity-login-status','antigravity-logout','antigravity-test','config','select','refresh','folders','open-folder','menu-theme','ui-locale','diary-settings','diary-config','diary-open-folder','diary-front'])scope.connection.fetch.register({path:'/api/kujira-pet/'+endpoint,methods:['POST'],requestBody:'buffered',fetch:async request=>{
       let envelope;try{envelope=await request.json()}catch{return new Response('Expected JSON',{status:400})}
       if(envelope.type!=='client-request'||envelope.method!=='kujira-pet/'+endpoint||typeof envelope.rpcId!=='string')return new Response('Invalid request',{status:400})
       return Response.json({type:'server-response',rpcId:envelope.rpcId,result:await dispatch(endpoint,envelope.payload)})
@@ -162,7 +240,7 @@ export function applyPet(ctx,{catalog,home,folders={worldDir:join(home,'world'),
         return new Response(assets.get(file),{headers:{'content-type':'image/png','cache-control':'private, max-age=86400'}})
       }catch{return new Response('not found',{status:404})}
     }})
-    scope.effect(()=>()=>{closed=true;offEvent();offAssistant();offStatus();offSession();offState();offCatalog();controller?.dispose();const stopped=native?.dispose();for(const s of streams)try{s.close()}catch{};streams.clear();assets.clear();return stopped})
+    scope.effect(()=>()=>{closed=true;for(const id of [...oauthSessions.keys()])closeOAuthSession(id);oauthSessions.clear();offEvent();offAssistant();offStatus();offSession();offState();offCatalog();controller?.dispose();const stopped=native?.dispose();for(const s of streams)try{s.close()}catch{};streams.clear();assets.clear();return stopped})
   })
 }
 

@@ -35,3 +35,5 @@ GPT、Gemini、Claude、Grok、GLM、Kimi、Qwen、MiniMax、Llama、豆包／Se
 桌宠的活动分类和问题工具识别含对 [QCYTSN/dsh-dafeiyu](https://github.com/QCYTSN/dsh-dafeiyu) 代码的适配，原项目署名为 2026 QCYTSN，采用 MIT 许可。动作优先级和时间线行为亦参考其文档与动画模型。
 
 相关适配代码保留原 MIT 许可，全文见 [pet/dsh-dafeiyu-LICENSE.txt](pet/dsh-dafeiyu-LICENSE.txt)。
+
+Antigravity (ACP) 额度联动与独立兜底方案参考了 [AlaIchhe/dsh-antigravity-acp](https://github.com/AlaIchhe/dsh-antigravity-acp)（包名 `dsh-bundle-antigravity-acp`，署名为 `Copyright (c) 2026 dsh-bundle-antigravity-acp contributors`，采用 MIT 许可）的设计思路与接口约定：包括兼容其宿主侧 Cordis 服务 `antigravity.readQuota`、通过官方 `agy` CLI 的只读命令 `agy usage --json` 读取套餐额度，以及使用 `ANTIGRAVITY_GEMINI_DIR`、`ANTIGRAVITY_APP_DATA_DIR`、`AGY_CLI_FORCE_FILE_TOKEN_STORAGE` 环境变量实现隔离账号目录。Kujira 中的独立兜底模块（`pet/usage-antigravity.js`）与设置界面为独立重写实现，未复制原项目源码。

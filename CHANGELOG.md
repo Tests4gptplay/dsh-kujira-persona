@@ -1,5 +1,12 @@
 # 更新记录
 
+## 2.4.6（2026-12-11）
+
+- 新增 Antigravity (ACP) 独立 CLI 兜底与跨平台适配：优先复用宿主 Antigravity 插件服务（`antigravity.readQuota`），在未安装宿主查询插件或使用第三方 ACP 插件时，自动回退调用本机官方 `agy usage --json` 读取套餐额度，支持自动/独立/仅宿主三档模式、系统默认/Kujira 隔离/自定义账号目录，以及 Windows / macOS / Linux 三平台路径与环境隔离。
+- 重构账户查询界面与下拉状态持久化：在设置页“公司与接入方式”下拉菜单新增 `Gemini · Antigravity · ACP / CLI 兜底` 入口并在下方“账户查询”面板内联展示全部状态、登录与测试操作；“公司与接入方式”及 Antigravity 模式／账号来源下拉框选中即刻保存当前显示状态，重启或重新打开设置页后保持不变。
+- 移除需要 GCP 结算账号的 Google Gemini API（Cloud Monitoring / BigQuery）账户查询接入；普通 Gemini API 接入静默跳过查询，保留 Antigravity ACP 与独立 CLI 兜底方案。
+- 修复客户端声明 `@deepseek-ai/dsh-api-remotes` 依赖注入，确保宿主安全凭据服务在各页面可靠可用；在 `NOTICE.md` 补充对 `AlaIchhe/dsh-antigravity-acp`（MIT）接口设计与思路参考的开源鸣谢。
+
 ## 2.4.5（2026-12-10）
 
 - 恢复内置模型原始名称显示：Gemini 在设置页和桌宠中统一显示为 `Gemini`，不再使用自定义中文显示名“星猫”；本身具有官方中文名的模型（豆包 / Seed、混元）及原创角色星璃保持不变。

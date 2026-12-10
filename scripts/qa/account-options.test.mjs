@@ -16,7 +16,7 @@ test('only extra-setup query methods on configured endpoints are listed; labels 
  assert.equal(options.some(o=>o.provider==='claude'&&o.adapter==='anthropic'),true)
  assert.equal(options.some(o=>o.provider==='proxy'&&o.adapter==='deepseek-compatible'&&o.thirdParty),true)
  assert.equal(options.some(o=>o.adapter==='moonshot-admin'),false)
- assert.equal(options.some(o=>o.provider==='gemini'&&o.adapter==='google'&&!o.thirdParty),true)
+ assert.equal(options.some(o=>o.provider==='gemini'),false)
  assert.equal(accountConfigurationOptions([info('proxy')]).length,0)
 })
 test('Host automatic accounts are omitted without querying them',()=>{
@@ -37,7 +37,7 @@ test('supported configuration and valid zero are not hidden',async()=>{
  const result=await read({provider:'openai',model:'gpt-test'},undefined,{})
  assert.equal(result.status,'configuration-needed');assert.equal(result.hidden,false)
  const googleResult=await read({provider:'gemini',model:'gemini-test'},undefined,{})
- assert.equal(googleResult.status,'configuration-needed');assert.equal(googleResult.hidden,false)
+ assert.equal(googleResult.status,'unsupported');assert.equal(googleResult.hidden,true)
  const controller=new PetController({queryUsage:read,resolvePersona:async()=>({})});controller.usage=result
  assert.equal(controller.snapshot().usage.status,'configuration-needed')
  controller.usage={status:'ready',metrics:[{kind:'balance',value:0}],lines:['0']}

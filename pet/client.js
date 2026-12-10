@@ -7,13 +7,16 @@ window.__ModuleLoader__.load({id:'dsh-kujira-persona',factory:(require)=>{
     const uiRuntime=await import('/api/kujira-pet/ui-messages.js')
     const credentialUi=await import('/api/kujira-pet/account-credentials.js')
     const accountOptions=await import('/api/kujira-pet/account-options.js')
-    const queryCredentialService=()=>{try{return ctx.get?.('remote.credentials')}catch{return undefined}}
+    const queryCredentialService=()=>{try{return ctx.get?.('remote.credentials')??ctx.remote?.credentials}catch{return undefined}}
+    const credentialServiceListeners=new Set()
+    let credentialServiceRev=0
+    const notifyCredentialService=()=>{credentialServiceRev++;credentialServiceListeners.forEach(fn=>{try{fn(credentialServiceRev)}catch{}})}
+    try{ctx.inject?.(['remote.credentials'],()=>{notifyCredentialService();return ()=>notifyCredentialService()})}catch{}
     const locale=ctx.locale
     const clientMessages={
       "zh": {
         "account.guide.openai": "需要具有组织用量/费用读取权限的 Admin API 凭据。下方独立保存；Project ID 可选，留空读取组织范围。本月消费和 Completions 用量不等于余额。",
         "account.guide.anthropic": "需要 Anthropic Admin API 凭据；Workspace ID 可选。显示 API 费用与 Messages 用量，不是 Claude Code 订阅，旧费用端点不含 Priority Tier。",
-        "account.guide.google": "Gemini 推理 API Key 不开放账单查询。请填写 GCP Project ID，并在下方保存具有 Monitoring Viewer 只读权限的 Google Cloud 服务账号 JSON（或 OAuth 令牌），可查本月输出 Token 与请求数；若已开启 BigQuery 账单导出，填入账单表并授予 BigQuery 只读权限即可同步显示本月实际支出。",
         "account.guide.mistral": "需要 Enterprise Admin API 凭据。显示组织月度预算剩余，不是充值余额。",
         "account.guide.xai": "需要 Management API 凭据及 Team ID。显示月度模型服务消费；请先按官方指南取得账单读取权限。",
         "account.guide.openrouter-management": "需要 OpenRouter Management Key；普通模型 key 不提供此账户账本接口。显示官方 credits 剩余与累计消费。",
@@ -52,16 +55,13 @@ window.__ModuleLoader__.load({id:'dsh-kujira-persona',factory:(require)=>{
         "account.site": "账单站点",
         "account.auth.signed": "套餐查询签名权限",
         "account.auth.host": "宿主账户",
+        "account.auth.acp-cli": "ACP / CLI 兜底",
         "account.title": "账户查询",
         "account.connection": "查询接入",
         "account.expenseScope": "费用与用量按所选账户或项目汇总，不按对话模型筛选。",
         "account.planModel": "套餐适用模型",
         "account.openaiBalance": "查看 OpenAI 官方余额与账单",
-        "account.googleUsage": "查看 Google AI Studio 用量与计费",
-        "account.googleBilling": "查看 Google Cloud 账单",
-        "account.billingExportTable": "BigQuery 账单导出表（可选）",
-        "account.billingTablePlaceholder": "例如 dataset.gcp_billing_export_v1_XXXXXX",
-        "account.secretLabel.googleKey": "Google Cloud 服务账号 JSON 或 OAuth 令牌（只写入宿主）",
+        "account.advancedRefs": "高级：复用已有环境变量或宿主凭据引用名",
         "account.adapter": "查询方式",
         "account.auto": "自动匹配",
         "account.none": "不查询",
@@ -97,6 +97,43 @@ window.__ModuleLoader__.load({id:'dsh-kujira-persona',factory:(require)=>{
         "account.invalidRef": "请填写有效的环境变量名，不要填写密钥。",
         "account.invalidId": "请检查账户标识或区域格式。",
         "account.unavailableOption": "不适用于当前接入",
+        "antigravity.title": "Antigravity (ACP) 独立兜底配置",
+        "antigravity.description": "优先复用宿主 Antigravity 插件服务；若使用其他无查询能力的 ACP 插件，或希望由 Kujira 独立查询，可直接通过本机官方 agy CLI 读取额度（支持 Windows / macOS / Linux）。",
+        "antigravity.mode": "查询模式",
+        "antigravity.mode.auto": "自动（优先宿主插件，无插件时用 Kujira 独立兜底）",
+        "antigravity.mode.standalone": "始终使用 Kujira 独立兜底（直接调用 agy CLI）",
+        "antigravity.mode.host-only": "仅宿主插件（关闭独立兜底）",
+        "antigravity.source": "独立账号来源",
+        "antigravity.source.auto": "自动（优先 Kujira 独立登录，否则用系统 agy）",
+        "antigravity.source.system": "系统默认 agy 账号",
+        "antigravity.source.kujira": "Kujira 独立隔离账号",
+        "antigravity.source.custom": "自定义账号目录（HOME）",
+        "antigravity.cliPath": "agy CLI 路径（可选）",
+        "antigravity.cliPlaceholder": "留空自动查找（支持 ~/ 路径与 Windows / macOS / Linux）",
+        "antigravity.homeDir": "自定义账号目录（HOME）",
+        "antigravity.homePlaceholder": "填写包含 .gemini/antigravity-cli 的目录（支持 ~/）",
+        "antigravity.statusHostYes": "宿主插件：已检测到 antigravity.readQuota",
+        "antigravity.statusHostNo": "宿主插件：未检测到（将自动走 Kujira 独立兜底）",
+        "antigravity.statusCliYes": "agy CLI：已找到（{path}）",
+        "antigravity.statusCliNo": "agy CLI：未找到，请先安装或填写路径",
+        "antigravity.statusKujiraYes": "Kujira 独立账号：已登录（{label}）",
+        "antigravity.statusKujiraNo": "Kujira 独立账号：未登录",
+        "antigravity.statusSystemYes": "系统默认账号：已登录（{label}）",
+        "antigravity.statusSystemNo": "系统默认账号：未登录",
+        "antigravity.save": "保存兜底配置",
+        "antigravity.saved": "Antigravity 独立兜底配置已保存。",
+        "antigravity.login": "登录 Kujira 独立账号",
+        "antigravity.relogin": "重新登录独立账号",
+        "antigravity.loggingIn": "等待浏览器完成登录…",
+        "antigravity.openLoginLink": "打开 Antigravity 登录链接",
+        "antigravity.loginReady": "Kujira 独立账号登录成功。",
+        "antigravity.loginFailed": "登录未能完成，请检查 agy CLI 或重试。",
+        "antigravity.logout": "退出独立账号",
+        "antigravity.loggedOut": "已退出并清除 Kujira 独立账号。",
+        "antigravity.test": "测试独立查询",
+        "antigravity.testing": "正在查询额度…",
+        "antigravity.refreshStatus": "重新检测状态",
+        "antigravity.checking": "正在检测状态…",
 
         "settings.title": "Kujira · 人设与桌宠",
         "settings.nav": "Kujira · 人设",
@@ -184,7 +221,6 @@ window.__ModuleLoader__.load({id:'dsh-kujira-persona',factory:(require)=>{
       "en": {
         "account.guide.openai": "Use an Admin API credential with organization usage/cost access. Store it separately below. Project ID is optional; empty means organization scope. Monthly cost and Completions usage are not balance.",
         "account.guide.anthropic": "Use an Anthropic Admin API credential; Workspace ID is optional. This shows API cost and Messages usage, not Claude Code subscription. The legacy cost endpoint excludes Priority Tier.",
-        "account.guide.google": "Gemini inference API keys do not expose billing. Enter your GCP Project ID and save a read-only Google Cloud service account JSON (Monitoring Viewer) or OAuth token below to read monthly output tokens and requests. Add your BigQuery billing export table with BigQuery read permissions to also display exact monthly Gemini API spend.",
         "account.guide.mistral": "Requires an Enterprise Admin API credential. Shows the remaining monthly organization budget, not prepaid balance.",
         "account.guide.xai": "Requires a Management API credential and Team ID with billing access. Shows monthly model-service spend.",
         "account.guide.openrouter-management": "Requires an OpenRouter Management Key, not the normal model key. Shows remaining account credits and total usage.",
@@ -223,16 +259,13 @@ window.__ModuleLoader__.load({id:'dsh-kujira-persona',factory:(require)=>{
         "account.site": "Billing site",
         "account.auth.signed": "Signed plan-query permissions",
         "account.auth.host": "Host account",
+        "account.auth.acp-cli": "ACP / CLI fallback",
         "account.title": "Account lookup",
         "account.connection": "Query connection",
         "account.expenseScope": "Costs and usage cover the selected account or project, across conversation models.",
         "account.planModel": "Plan model",
         "account.openaiBalance": "OpenAI balance and billing",
-        "account.googleUsage": "Google AI Studio usage and billing",
-        "account.googleBilling": "Google Cloud billing",
-        "account.billingExportTable": "BigQuery billing export table (optional)",
-        "account.billingTablePlaceholder": "For example, dataset.gcp_billing_export_v1_XXXXXX",
-        "account.secretLabel.googleKey": "Google Cloud service account JSON or OAuth token (write-only to Host)",
+        "account.advancedRefs": "Advanced: reuse an existing env var or Host credential reference",
         "account.adapter": "Query method",
         "account.auto": "Automatic",
         "account.none": "No query",
@@ -268,6 +301,43 @@ window.__ModuleLoader__.load({id:'dsh-kujira-persona',factory:(require)=>{
         "account.invalidRef": "Enter valid environment variable names, not secret values.",
         "account.invalidId": "Check the account identifier or region format.",
         "account.unavailableOption": "Not available for this provider",
+        "antigravity.title": "Antigravity (ACP) standalone fallback",
+        "antigravity.description": "Reuses the Host Antigravity plugin when available; falls back to the local official agy CLI when using another ACP plugin without quota support (Windows / macOS / Linux).",
+        "antigravity.mode": "Lookup mode",
+        "antigravity.mode.auto": "Auto (prefer Host plugin, fall back to Kujira CLI)",
+        "antigravity.mode.standalone": "Always use Kujira standalone fallback (agy CLI)",
+        "antigravity.mode.host-only": "Host plugin only (disable standalone fallback)",
+        "antigravity.source": "Standalone account source",
+        "antigravity.source.auto": "Auto (Kujira isolated login, else system agy)",
+        "antigravity.source.system": "System default agy account",
+        "antigravity.source.kujira": "Kujira isolated account",
+        "antigravity.source.custom": "Custom account directory (HOME)",
+        "antigravity.cliPath": "agy CLI path (optional)",
+        "antigravity.cliPlaceholder": "Leave blank to auto-detect (supports ~/ on macOS/Linux/Windows)",
+        "antigravity.homeDir": "Custom account directory (HOME)",
+        "antigravity.homePlaceholder": "Directory containing .gemini/antigravity-cli (supports ~/)",
+        "antigravity.statusHostYes": "Host plugin: antigravity.readQuota detected",
+        "antigravity.statusHostNo": "Host plugin: not detected (Kujira fallback active)",
+        "antigravity.statusCliYes": "agy CLI: found ({path})",
+        "antigravity.statusCliNo": "agy CLI: not found; install it or set a custom path",
+        "antigravity.statusKujiraYes": "Kujira isolated account: signed in ({label})",
+        "antigravity.statusKujiraNo": "Kujira isolated account: not signed in",
+        "antigravity.statusSystemYes": "System default account: signed in ({label})",
+        "antigravity.statusSystemNo": "System default account: not signed in",
+        "antigravity.save": "Save fallback settings",
+        "antigravity.saved": "Antigravity standalone fallback settings saved.",
+        "antigravity.login": "Sign in Kujira isolated account",
+        "antigravity.relogin": "Re-sign in isolated account",
+        "antigravity.loggingIn": "Waiting for browser sign-in…",
+        "antigravity.openLoginLink": "Open Antigravity sign-in link",
+        "antigravity.loginReady": "Kujira isolated Antigravity account signed in.",
+        "antigravity.loginFailed": "Sign-in did not complete; check agy CLI and retry.",
+        "antigravity.logout": "Sign out isolated account",
+        "antigravity.loggedOut": "Signed out and cleared Kujira isolated account.",
+        "antigravity.test": "Test standalone query",
+        "antigravity.testing": "Checking quota…",
+        "antigravity.refreshStatus": "Re-check status",
+        "antigravity.checking": "Checking status…",
 
         "settings.title": "Kujira · Personas & Pet",
         "settings.nav": "Kujira · Personas",
@@ -423,6 +493,7 @@ window.__ModuleLoader__.load({id:'dsh-kujira-persona',factory:(require)=>{
       if(value)value=uiRuntime.projectUiState({usage:value},locale.getSnapshot().active).usage
       return value&&!value.hidden?h('div',{className:'kujira-usage','data-kujira-usage':value.kind},h('div',null,value.title),...(detailed?(value.details??value.lines):value.lines).map((line,i)=>h('div',{key:i},line)),
         detailed&&Number.isFinite(value.checkedAt)?h('div',{className:'kujira-small'},t('usage.checkedAt',{date:new Date(value.checkedAt).toLocaleString(locale.getSnapshot().active)})):null,
+        detailed&&typeof value.actionUrl==='string'&&/^https:\/\/console\.cloud\.google\.com\//.test(value.actionUrl)?h('div',{className:'kujira-small'},h('a',{href:value.actionUrl,target:'_blank',rel:'noopener noreferrer'},t('account.googleEnableMonitoring'))):null,
         ...(value.windows??[]).filter(w=>w.resetAt).map((w,i)=>h('div',{key:'r'+i},t('usage.reset',{label:w.label,date:new Date(w.resetAt).toLocaleString(locale.getSnapshot().active)})))):null
     }
     function WorkStats({value}){useLocale();return value?h('div',{className:'kujira-usage','data-kujira-stats':'session','aria-label':t("stats.aria")},...value.lines.map((line,i)=>h('div',{key:i},line))):null}
@@ -475,42 +546,52 @@ window.__ModuleLoader__.load({id:'dsh-kujira-persona',factory:(require)=>{
       const provider=state.route.provider,model=state.route.model
       const [drafts,setDrafts]=useState({}),[credentialState,setCredentialState]=useState({}),[queryResult,setQueryResult]=useState(null)
       const [info,setInfo]=useState(null),[profile,setProfile]=useState({adapter:'auto'}),[busy,setBusy]=useState('load'),[error,setError]=useState(''),[notice,setNotice]=useState('')
+      const [credServiceTick,setCredServiceTick]=useState(credentialServiceRev)
       const alive=useRef(true),pending=useRef(null),operation=useRef(0),loadVersion=useRef(0),credentialVersion=useRef(0)
       const load=async(preserveDraft=false)=>{const version=++loadVersion.current;if(!preserveDraft)setBusy('load');setError('');try{const value=await call('usage-info',{provider,model});if(alive.current&&version===loadVersion.current&&value.provider===provider&&value.model===model){setInfo(value);if(!preserveDraft)setProfile(method&&method!==value.adapter?{adapter:method}:{...(value.profile??{}),adapter:method??value.profile?.adapter??'auto'})}}catch(e){if(alive.current&&version===loadVersion.current)setError(e)}finally{if(alive.current&&version===loadVersion.current&&!preserveDraft)setBusy('')}}
-      useEffect(()=>{alive.current=true;return()=>{alive.current=false;loadVersion.current++;credentialVersion.current++;operation.current++;pending.current=null}},[])
+      useEffect(()=>{alive.current=true;credentialServiceListeners.add(setCredServiceTick);return()=>{alive.current=false;credentialServiceListeners.delete(setCredServiceTick);loadVersion.current++;credentialVersion.current++;operation.current++;pending.current=null}},[])
       // The parent keys this component by account + method. Changing only the
       // foreground model refreshes metadata without discarding account drafts.
       useEffect(()=>{pending.current=null;operation.current++;if(info)setBusy('');if(method==='minimax-token-plan')setQueryResult(null);void load(!!info);return()=>{loadVersion.current++}},[provider,model,method])
       const adapter=info?.adapters.find(item=>item.id===(profile.adapter==='auto'?(Object.hasOwn(info,'autoAdapter')?info.autoAdapter:info.adapter):profile.adapter))
-      const refs=['credentialRef','secretRef','sessionTokenRef'],ids=['teamId','projectId','workspaceId','region','billingAccountId','billingExportTable','site','currency']
+      const refs=['credentialRef','secretRef','sessionTokenRef'],ids=['teamId','projectId','workspaceId','region','billingAccountId','site','currency']
       const fields=Array.from(new Set(['credentialRef',...(adapter?.requiredFields??[]),...(adapter?.optionalFields??[])])).filter(key=>refs.includes(key)||ids.includes(key))
+      const nonRefFields=fields.filter(key=>!refs.includes(key))
+      const refFields=fields.filter(key=>refs.includes(key))
       const supportsSecrets=!!adapter&&!info?.hostAccount
       const secretFields=supportsSecrets?fields.filter(f=>refs.includes(f)):[]
       const credentialScope=info?.profileKey??provider
       const ownedRefFor=field=>credentialUi.makeQueryCredentialRef(credentialScope,adapter?.id??'none',field)
-      const refFor=field=>profile[field]??ownedRefFor(field)
+      const refFor=field=>(typeof profile[field]==='string'&&profile[field].trim())?profile[field].trim():ownedRefFor(field)
       const refreshCredentialState=async(currentProfile=profile)=>{
         const version=++credentialVersion.current
-        const names=[...new Set(secretFields.flatMap(field=>[currentProfile[field]??ownedRefFor(field),ownedRefFor(field)]))],result=await credentialUi.describeQueryCredentials(queryCredentialService(),names)
+        const names=[...new Set(secretFields.flatMap(field=>{
+          const custom=typeof currentProfile[field]==='string'?currentProfile[field].trim():''
+          return [ownedRefFor(field),...(credentialUi.isValidCredentialRef(custom)?[custom]:[])]
+        }))]
+        const result=await credentialUi.describeQueryCredentials(queryCredentialService(),names)
         if(alive.current&&version===credentialVersion.current)setCredentialState(result.ok?result.value:{})
       }
       useEffect(()=>{setDrafts({});setQueryResult(null)},[adapter?.id,credentialScope])
-      const profileRefs=refs.map(field=>profile[field]??'').join('\0')
-      useEffect(()=>{setCredentialState({});if(supportsSecrets)void refreshCredentialState();return()=>{credentialVersion.current++}},[adapter?.id,credentialScope,profileRefs])
+      const validProfileRefs=refs.map(field=>{const v=typeof profile[field]==='string'?profile[field].trim():'';return credentialUi.isValidCredentialRef(v)?v:''}).join('\0')
+      useEffect(()=>{if(supportsSecrets)void refreshCredentialState();else setCredentialState({});return()=>{credentialVersion.current++}},[adapter?.id,credentialScope,validProfileRefs,credServiceTick])
       const runQuery=async()=>{if(pending.current!==null)return;const version=++operation.current;pending.current=version;setBusy('query');setError('');try{const value=await call('account-query',{provider,model});if(alive.current&&operation.current===version)setQueryResult(value)}catch{if(alive.current&&operation.current===version)setError(uiError('account.queryFailed'))}finally{if(pending.current===version){pending.current=null;if(alive.current&&operation.current===version)setBusy('')}}}
       const save=async()=>{
         if(pending.current!==null)return
         setError('');setNotice('')
         const nextProfile={adapter:profile.adapter??'auto'}
-        for(const key of [...refs,...ids]){const value=String(profile[key]??'').trim();if(!value)continue;if(!(refs.includes(key)?/^[A-Za-z_][A-Za-z0-9_]*$/:key==='currency'?/^[A-Z]{3}$/:key==='site'?/^(china|international)$/:/^[^\x00-\x1f]+$/).test(value)){setError(uiError(refs.includes(key)?'account.invalidRef':'account.invalidId'));return}nextProfile[key]=value}
+        for(const key of [...refs,...ids]){
+          const value=String(profile[key]??'').trim()
+          if(!value)continue
+          if(!(refs.includes(key)?/^[A-Za-z_][A-Za-z0-9_]*$/:key==='currency'?/^[A-Z]{3}$/:key==='site'?/^(china|international)$/:/^[^\x00-\x1f]+$/).test(value)){setError(uiError(refs.includes(key)?'account.invalidRef':'account.invalidId'));return}
+          nextProfile[key]=value
+        }
         const version=++operation.current,current=()=>alive.current&&operation.current===version
         pending.current=version;setBusy('save')
         try{
           for(const field of secretFields){
             if(!drafts[field])continue
-            let secretValue=drafts[field]
-            if(adapter?.id==='google'&&secretValue.trim().startsWith('{')){try{secretValue=JSON.stringify(JSON.parse(secretValue))}catch{}}
-            const result=await credentialUi.saveQueryCredential(queryCredentialService(),{provider:credentialScope,adapter:adapter.id,field,value:secretValue,protectedRefs:[info.inferenceCredentialRef].filter(Boolean)})
+            const result=await credentialUi.saveQueryCredential(queryCredentialService(),{provider:credentialScope,adapter:adapter.id,field,value:drafts[field],protectedRefs:[info.inferenceCredentialRef].filter(Boolean)})
             if(!result.ok)throw uiError('account.credentialSaveFailed')
             nextProfile[field]=result.ref
             if(current()){setDrafts(old=>({...old,[field]:''}));setProfile(old=>({...old,[field]:result.ref}))}
@@ -525,6 +606,7 @@ window.__ModuleLoader__.load({id:'dsh-kujira-persona',factory:(require)=>{
         }catch(e){if(current())setError(e)}finally{if(pending.current===version){pending.current=null;if(current())setBusy('')}}
       }
       const input=(key,label,value,onChange,props={})=>h('label',{className:'kujira-diary-directory',key},h('span',null,label),h('input',{type:'text',value:value??'',disabled:!!busy,'aria-label':label,spellCheck:false,autoComplete:'off',onChange:e=>{onChange(e.target.value);setNotice('')},...props}))
+      const hasCustomSavedRef=refFields.some(key=>{const v=String(profile[key]??'').trim();return v.length>0&&v!==ownedRefFor(key)})
       return h('section',{className:'kujira-card kujira-account','data-kujira-account-settings':true},
         h('details',{open:true},h('summary',null,t('account.title')),
           h('div',{className:'kujira-account-fields'},
@@ -535,15 +617,17 @@ window.__ModuleLoader__.load({id:'dsh-kujira-persona',factory:(require)=>{
               h('div',{className:'kujira-small'},(adapter?.thirdParty?t('account.thirdParty')+' · ':'')+(adapter?.label??'')),
               adapter?.capabilities.includes('spend')?h('div',{className:'kujira-small'},t('account.expenseScope')):null,
               adapter?.id==='minimax-token-plan'?h('div',{className:'kujira-small'},t('account.planModel')+': '+model):null,
-              adapter?h('p',{className:'kujira-small','data-kujira-setup-guide':adapter.id},t('account.guide.'+adapter.id)):null,
+              adapter?h('div',{className:'kujira-small','data-kujira-setup-guide':adapter.id,style:{display:'grid',gap:'6px',lineHeight:1.6,margin:'4px 0 8px'}},...String(t('account.guide.'+adapter.id)).split('\n').filter(Boolean).map((line,idx)=>h('div',{key:idx,style:line.startsWith('• ')?{paddingLeft:'12px'}:undefined},line))):null,
               h('div',{className:'kujira-small'},adapter?t('account.capabilities')+': '+adapter.capabilities.map(cap=>t('account.cap.'+cap)).join(' · '):t('account.noCapabilities')),
               adapter?.docsUrl&&/^https:\/\//.test(adapter.docsUrl)?h('a',{href:adapter.docsUrl,target:'_blank',rel:'noopener noreferrer'},t(adapter?.thirdParty?'account.compatReference':'account.reference')):null,
               adapter?.id==='openai'?h('a',{href:'https://platform.openai.com/settings/organization/billing/overview',target:'_blank',rel:'noopener noreferrer'},t('account.openaiBalance')):null,
-              adapter?.id==='google'?h('div',{className:'kujira-diary-actions'},h('a',{href:'https://aistudio.google.com/usage',target:'_blank',rel:'noopener noreferrer'},t('account.googleUsage')),h('a',{href:'https://console.cloud.google.com/billing',target:'_blank',rel:'noopener noreferrer'},t('account.googleBilling'))):null,
-              profile.adapter!=='none'&&adapter&&!info.hostAccount?h(React.Fragment,null,...fields.map(key=>key==='site'?h('label',{className:'kujira-row',key},h('span',null,t('account.site')),h('select',{'aria-label':t('account.site'),value:profile.site??'',disabled:!!busy,onChange:e=>{setProfile({...profile,site:e.target.value});setNotice('')}},h('option',{value:''},t('account.choose')),...['china','international'].map(value=>h('option',{key:value,value},t('account.site.'+value))))):input(key,t('account.'+key),profile[key],value=>setProfile({...profile,[key]:value}),{placeholder:t(refs.includes(key)?'account.refPlaceholder':key==='currency'?'account.currencyPlaceholder':key==='billingExportTable'?'account.billingTablePlaceholder':'account.idPlaceholder')})),h('div',{className:'kujira-small'},t(adapter?.auth==='inference'?'account.reuse':'account.independent')),
+              profile.adapter!=='none'&&adapter&&!info.hostAccount?h(React.Fragment,null,
+                ...nonRefFields.map(key=>key==='site'?h('label',{className:'kujira-row',key},h('span',null,t('account.site')),h('select',{'aria-label':t('account.site'),value:profile.site??'',disabled:!!busy,onChange:e=>{setProfile({...profile,site:e.target.value});setNotice('')}},h('option',{value:''},t('account.choose')),...['china','international'].map(value=>h('option',{key:value,value},t('account.site.'+value))))):input(key,t('account.'+key),profile[key],value=>setProfile({...profile,[key]:value}),{placeholder:t(key==='currency'?'account.currencyPlaceholder':'account.idPlaceholder')})),
+                h('div',{className:'kujira-small'},t(adapter?.auth==='inference'?'account.reuse':'account.independent')),
                 ...secretFields.map(field=>h('div',{key:'secret-'+field,className:'kujira-account-secret'},
-                  h('label',{className:'kujira-diary-directory'},h('span',null,t(adapter?.auth==='signed'?'account.secretLabel.'+field:adapter?.id==='google'?'account.secretLabel.googleKey':'account.secretLabel.key')),h('input',{type:'password','aria-label':t(adapter?.auth==='signed'?'account.secretLabel.'+field:adapter?.id==='google'?'account.secretLabel.googleKey':'account.secretLabel.key'),value:drafts[field]??'',autoComplete:'new-password',spellCheck:false,disabled:!!busy||!credentialState[ownedRefFor(field)]?.writable,onChange:e=>setDrafts({...drafts,[field]:e.target.value})})),
+                  h('label',{className:'kujira-diary-directory'},h('span',null,t(adapter?.auth==='signed'?'account.secretLabel.'+field:'account.secretLabel.key')),h('input',{type:'password','aria-label':t(adapter?.auth==='signed'?'account.secretLabel.'+field:'account.secretLabel.key'),value:drafts[field]??'',autoComplete:'new-password',spellCheck:false,disabled:!!busy||!credentialState[ownedRefFor(field)]?.writable,onChange:e=>setDrafts({...drafts,[field]:e.target.value})})),
                   h('div',{className:'kujira-small',role:'status'},t(credentialState[refFor(field)]?.configured?'account.secretConfigured':credentialState[ownedRefFor(field)]?.writable?'account.secretEmpty':'account.secretUnavailable')))),
+                refFields.length?h('details',{open:hasCustomSavedRef||undefined,className:'kujira-small'},h('summary',null,t('account.advancedRefs')),h('div',{className:'kujira-account-fields'},...refFields.map(key=>input(key,t('account.'+key),profile[key],value=>setProfile({...profile,[key]:value}),{placeholder:t('account.refPlaceholder')})))):null,
                 h('div',{className:'kujira-small'},t('account.secretHandling'))):null,
               h('div',{className:'kujira-diary-actions'},h('button',{type:'button',disabled:!!busy||!info,onClick:()=>void save()},t(busy==='save'?'account.saving':'account.save')),h('button',{type:'button',disabled:!!busy||!adapter||profile.adapter==='none',onClick:()=>void runQuery()},t('account.queryNow'))),
               queryResult?h(Usage,{value:queryResult,detailed:true}):null,
@@ -551,32 +635,194 @@ window.__ModuleLoader__.load({id:'dsh-kujira-persona',factory:(require)=>{
             !info&&!busy?h('button',{type:'button',onClick:()=>void load()},t('account.retry')):null,
             error?h('div',{role:'alert'},errorText(error)):null,notice?h('div',{role:'status'},t(notice)):null)))
     }
+    const AGY_TARGET_KEY='["antigravity","antigravity"]'
+    const isAgyProviderName=p=>typeof p==='string'&&/(?:^|[-_./])(?:antigravity|agy)(?:$|[-_./])/i.test(p)
+    const makeAntigravityOption=(routes=[])=>{
+      const agyRoute=routes.find(r=>isAgyProviderName(r?.provider))
+      return {
+        key:AGY_TARGET_KEY,
+        provider:agyRoute?.provider??'antigravity-acp',
+        model:agyRoute?.model??'',
+        adapter:'antigravity',
+        label:'Gemini · Antigravity',
+        auth:'acp-cli',
+        thirdParty:false,
+      }
+    }
+    let rememberedAccountTarget=''
     function AccountTargetSettings({state}){useLocale();
-      const [options,setOptions]=useState([]),[selected,setSelected]=useState(''),[loading,setLoading]=useState(true),[error,setError]=useState(''),[retry,setRetry]=useState(0)
+      const savedTarget=typeof state.config?.accountTarget==='string'?state.config.accountTarget:''
+      const [options,setOptions]=useState(()=>[makeAntigravityOption([state.route])]),[selected,setSelected]=useState(()=>rememberedAccountTarget||savedTarget||AGY_TARGET_KEY),[loading,setLoading]=useState(true),[error,setError]=useState(''),[retry,setRetry]=useState(0)
+      const selectedRef=useRef(selected),savedTargetRef=useRef(savedTarget),inFlightTarget=useRef(null)
+      selectedRef.current=selected;savedTargetRef.current=savedTarget
+      const persistTarget=value=>{
+        rememberedAccountTarget=value
+        selectedRef.current=value
+        inFlightTarget.current=value
+        setSelected(value)
+        void call('config',{accountTarget:value||null}).catch(()=>{}).finally(()=>{
+          if(inFlightTarget.current===value)inFlightTarget.current=null
+        })
+      }
+      useEffect(()=>{
+        if(!savedTarget)return
+        rememberedAccountTarget=savedTarget
+        if(!inFlightTarget.current&&selectedRef.current!==savedTarget){
+          selectedRef.current=savedTarget
+          setSelected(savedTarget)
+        }
+      },[savedTarget])
       const accountConfig=JSON.stringify(state.config.usageProfiles??{})
-      useEffect(()=>{let active=true,off=()=>{},version=0,lastGroups
-        const update=async groups=>{
-          const current=++version,seen=new Set(),routes=[state.route,...groups.flatMap(p=>(p.models??[]).map(m=>({provider:p.id,model:m.id})))].filter(route=>{if(!route.provider||!route.model)return false;const key=JSON.stringify([route.provider,route.model]);if(seen.has(key))return false;seen.add(key);return true})
+      useEffect(()=>{let active=true,off=()=>{},version=0,lastGroups,lastSettled=null
+        const update=async(groups,settled)=>{
+          const current=++version,seen=new Set(),routes=[state.route,...groups.flatMap(p=>(p.models??[]).map(m=>({provider:p.id,model:m.id})))].filter(route=>{if(!route?.provider||!route?.model)return false;const key=JSON.stringify([route.provider,route.model]);if(seen.has(key))return false;seen.add(key);return true})
           setLoading(true);setError('')
           try{
-            const infos=await call('usage-info',{routes})
+            const infos=routes.length?await call('usage-info',{routes}):[]
             if(!active||current!==version)return
-            const next=accountOptions.accountConfigurationOptions(infos,state.route);setOptions(next);setSelected(old=>next.some(o=>o.key===old)?old:(next.find(o=>o.provider===state.route.provider)?.key??next[0]?.key??''))
+            const next=[...accountOptions.accountConfigurationOptions(infos,state.route),makeAntigravityOption(routes)]
+            setOptions(next)
+            const preferred=[inFlightTarget.current,rememberedAccountTarget,savedTargetRef.current,selectedRef.current].find(k=>k&&next.some(o=>o.key===k))
+            if(preferred){
+              rememberedAccountTarget=preferred
+              if(selectedRef.current!==preferred){selectedRef.current=preferred;setSelected(preferred)}
+            }else if(settled){
+              const fallback=(isAgyProviderName(state.route?.provider)?AGY_TARGET_KEY:next.find(o=>o.provider===state.route?.provider)?.key)??next[0]?.key??''
+              if(fallback&&fallback!==savedTargetRef.current)persistTarget(fallback)
+              else{rememberedAccountTarget=fallback;selectedRef.current=fallback;setSelected(fallback)}
+            }
           }catch(e){if(active&&current===version)setError(e)}finally{if(active&&current===version)setLoading(false)}
         }
-        try{const service=ctx.get?.('modelDirectories');const directory=state.route.sessionId&&service?.directoryFor(state.route.sessionId)
-          if(directory){const refresh=()=>{const groups=directory.store.getSnapshot().groups??[];if(groups===lastGroups)return;lastGroups=groups;void update(groups)};off=directory.store.subscribe(refresh);refresh();void directory.load().then(refresh).catch(()=>{})}
-          else void update([])
-        }catch{void update([])}
+        try{const service=ctx.get?.('modelDirectories');const directory=state.route?.sessionId&&service?.directoryFor(state.route.sessionId)
+          if(directory){
+            const initialGroups=directory.store.getSnapshot().groups??[]
+            let settled=initialGroups.length>0
+            const refresh=(forceSettled=false)=>{
+              if(forceSettled)settled=true
+              const groups=directory.store.getSnapshot().groups??[]
+              if(groups===lastGroups&&settled===lastSettled)return
+              lastGroups=groups;lastSettled=settled
+              void update(groups,settled)
+            }
+            off=directory.store.subscribe(()=>refresh(false))
+            refresh(settled)
+            void directory.load().then(()=>refresh(true)).catch(()=>refresh(true))
+          }
+          else void update([],true)
+        }catch{void update([],true)}
         return()=>{active=false;version++;off()}
-      },[state.route.sessionId,state.route.provider,state.route.model,accountConfig,retry])
-      const target=options.find(o=>o.key===selected)
+      },[state.route?.sessionId,state.route?.provider,state.route?.model,accountConfig,retry])
+      const target=options.find(o=>o.key===selected)??options[0]??null
       if(!loading&&!options.length&&!error)return null
       return h('section',{'data-kujira-account-setup':true},h('div',{className:'kujira-card'},
-        h('label',{className:'kujira-row'},h('span',null,t('account.setupMethod')),h('select',{'aria-label':t('account.setupMethod'),value:selected,disabled:loading,onChange:e=>setSelected(e.target.value)},...options.map(o=>h('option',{key:o.key,value:o.key},(o.thirdParty?t('account.thirdParty')+' · ':'')+o.label+' · '+t('account.auth.'+o.auth)+' · '+o.provider+(o.detail?' · '+o.detail:'')+(o.connectionNumber?' · '+t('account.connectionNumber',{number:o.connectionNumber}):''))))),
+        h('label',{className:'kujira-row'},h('span',null,t('account.setupMethod')),h('select',{'aria-label':t('account.setupMethod'),value:target?.key??selected,disabled:loading,onChange:e=>persistTarget(e.target.value)},...options.map(o=>h('option',{key:o.key,value:o.key},(o.thirdParty?t('account.thirdParty')+' · ':'')+o.label+' · '+t('account.auth.'+o.auth)+' · '+o.provider+(o.detail?' · '+o.detail:'')+(o.connectionNumber?' · '+t('account.connectionNumber',{number:o.connectionNumber}):''))))),
         h('div',{className:'kujira-small'},t('account.targetHelp')),
         error?h(React.Fragment,null,h('div',{role:'alert'},errorText(error)),h('button',{type:'button',disabled:loading,onClick:()=>setRetry(value=>value+1)},t('account.retry'))):null),
-        target?h(AccountSettings,{key:target.key,method:target.adapter,state:{...state,route:{...state.route,provider:target.provider,model:target.model},usage:target.provider===state.route.provider&&target.model===state.route.model?state.usage:null}}):null)
+        target?target.adapter==='antigravity'
+          ?h(AntigravityAccountSettings,{key:target.key,state,provider:target.provider})
+          :h(AccountSettings,{key:target.key,method:target.adapter,state:{...state,route:{...state.route,provider:target.provider,model:target.model},usage:target.provider===state.route.provider&&target.model===state.route.model?state.usage:null}}):null)
+    }
+    function AntigravityAccountSettings({state,provider}){useLocale();
+      const saved=state?.config?.antigravity??{}
+      const [draft,setDraft]=useState({mode:saved.mode??'auto',accountSource:saved.accountSource??'auto',cliPath:saved.cliPath??'',homeDir:saved.homeDir??''})
+      const [status,setStatus]=useState(null),[testResult,setTestResult]=useState(null),[busy,setBusy]=useState(''),[error,setError]=useState(''),[notice,setNotice]=useState(''),[loginUrl,setLoginUrl]=useState('')
+      const alive=useRef(true),poll=useRef(null),saveSeq=useRef(0)
+      const stopPoll=()=>{if(poll.current){clearInterval(poll.current);poll.current=null}}
+      const checkStatus=async(cliPath=draft.cliPath)=>{
+        setBusy(prev=>prev||'status');setError('')
+        try{const res=await call('antigravity-status',{cliPath});if(alive.current)setStatus(res)}
+        catch(e){if(alive.current)setError(e)}
+        finally{if(alive.current)setBusy(prev=>prev==='status'?'':prev)}
+      }
+      useEffect(()=>{
+        alive.current=true
+        void checkStatus(saved.cliPath??'')
+        return()=>{alive.current=false;stopPoll()}
+      },[])
+      useEffect(()=>{
+        if(saveSeq.current>0)return
+        setDraft({mode:saved.mode??'auto',accountSource:saved.accountSource??'auto',cliPath:saved.cliPath??'',homeDir:saved.homeDir??''})
+      },[saved.mode,saved.accountSource,saved.cliPath,saved.homeDir])
+      const saveConfig=async(nextDraft=draft)=>{
+        const seq=++saveSeq.current
+        setBusy('save');setError('');setNotice('')
+        try{
+          await call('config',{antigravity:nextDraft})
+          if(alive.current&&saveSeq.current===seq){
+            setNotice('antigravity.saved')
+            await checkStatus(nextDraft.cliPath)
+          }
+        }catch(e){if(alive.current&&saveSeq.current===seq)setError(e)}
+        finally{if(saveSeq.current===seq){saveSeq.current=0;if(alive.current)setBusy(prev=>prev==='save'?'':prev)}}
+      }
+      const startLogin=async()=>{
+        stopPoll();setBusy('login');setError('');setNotice('');setLoginUrl('')
+        try{
+          const started=await call('antigravity-login',{cliPath:draft.cliPath})
+          if(!alive.current)return
+          poll.current=setInterval(async()=>{
+            try{
+              const st=await call('antigravity-login-status',{sessionId:started.sessionId})
+              if(!alive.current){stopPoll();return}
+              if(st?.authUrl)setLoginUrl(st.authUrl)
+              if(st?.status==='ready'){
+                stopPoll();setLoginUrl('');setBusy('');setNotice('antigravity.loginReady')
+                await checkStatus(draft.cliPath)
+              }else if(st?.status==='error'){
+                stopPoll();setLoginUrl('');setBusy('');setError(uiError('antigravity.loginFailed'))
+              }
+            }catch{stopPoll();if(alive.current){setBusy('');setError(uiError('antigravity.loginFailed'))}}
+          },1500)
+        }catch(e){if(alive.current){setBusy('');setError(e)}}
+      }
+      const doLogout=async()=>{
+        setBusy('logout');setError('');setNotice('');setTestResult(null)
+        try{await call('antigravity-logout');if(alive.current){setNotice('antigravity.loggedOut');await checkStatus(draft.cliPath)}}
+        catch(e){if(alive.current)setError(e)}
+        finally{if(alive.current)setBusy(prev=>prev==='logout'?'':prev)}
+      }
+      const runTest=async()=>{
+        setBusy('test');setError('');setNotice('')
+        try{const res=await call('antigravity-test',{antigravity:draft,model:state?.route?.model??''});if(alive.current)setTestResult(res)}
+        catch(e){if(alive.current)setError(e)}
+        finally{if(alive.current)setBusy(prev=>prev==='test'?'':prev)}
+      }
+      const changeMode=value=>{const next={...draft,mode:value};setDraft(next);void saveConfig(next)}
+      const changeSource=value=>{const next={...draft,accountSource:value};setDraft(next);void saveConfig(next)}
+      return h('section',{className:'kujira-card kujira-account','data-kujira-account-settings':true,'data-kujira-antigravity-fallback':true},
+        h('details',{open:true},
+          h('summary',null,t('account.title')),
+          h('div',{className:'kujira-account-fields'},
+            h('div',{className:'kujira-small kujira-account-route'},t('account.connection')+': '+(provider||'antigravity-acp')),
+            h('div',{className:'kujira-small'},t('antigravity.description')),
+            status?h('div',{className:'kujira-small',style:{display:'grid',gap:2}},
+              h('div',null,t(status.hostPluginAvailable?'antigravity.statusHostYes':'antigravity.statusHostNo')),
+              h('div',null,status.cliAvailable?t('antigravity.statusCliYes',{path:status.cliPath}):t('antigravity.statusCliNo')),
+              h('div',null,status.kujiraAccountSignedIn?t('antigravity.statusKujiraYes',{label:status.kujiraAccountLabel||'OK'}):t('antigravity.statusKujiraNo')),
+              h('div',null,status.systemAccountSignedIn?t('antigravity.statusSystemYes',{label:status.systemAccountLabel||'OK'}):t('antigravity.statusSystemNo'))
+            ):h('div',{className:'kujira-small'},t('antigravity.checking')),
+            h('label',{className:'kujira-row'},h('span',null,t('antigravity.mode')),h('select',{'aria-label':t('antigravity.mode'),value:draft.mode,disabled:busy==='login'||busy==='logout',onChange:e=>changeMode(e.target.value)},
+              h('option',{value:'auto'},t('antigravity.mode.auto')),
+              h('option',{value:'standalone'},t('antigravity.mode.standalone')),
+              h('option',{value:'host-only'},t('antigravity.mode.host-only')))),
+            h('label',{className:'kujira-row'},h('span',null,t('antigravity.source')),h('select',{'aria-label':t('antigravity.source'),value:draft.accountSource,disabled:busy==='login'||busy==='logout',onChange:e=>changeSource(e.target.value)},
+              h('option',{value:'auto'},t('antigravity.source.auto')),
+              h('option',{value:'system'},t('antigravity.source.system')),
+              h('option',{value:'kujira'},t('antigravity.source.kujira')),
+              h('option',{value:'custom'},t('antigravity.source.custom')))),
+            draft.accountSource==='custom'?h('label',{className:'kujira-diary-directory'},h('span',null,t('antigravity.homeDir')),h('input',{type:'text',value:draft.homeDir,disabled:!!busy,placeholder:t('antigravity.homePlaceholder'),onChange:e=>setDraft(d=>({...d,homeDir:e.target.value}))})):null,
+            h('label',{className:'kujira-diary-directory'},h('span',null,t('antigravity.cliPath')),h('input',{type:'text',value:draft.cliPath,disabled:!!busy,placeholder:t('antigravity.cliPlaceholder'),onChange:e=>setDraft(d=>({...d,cliPath:e.target.value}))})),
+            h('div',{className:'kujira-diary-actions'},
+              h('button',{type:'button',disabled:!!busy,onClick:()=>void saveConfig(draft)},busy==='save'?t('account.saving'):t('antigravity.save')),
+              h('button',{type:'button',disabled:!!busy,onClick:()=>void startLogin()},busy==='login'?t('antigravity.loggingIn'):t(status?.kujiraAccountSignedIn?'antigravity.relogin':'antigravity.login')),
+              status?.kujiraAccountSignedIn?h('button',{type:'button',disabled:!!busy,onClick:()=>void doLogout()},t('antigravity.logout')):null,
+              h('button',{type:'button',disabled:!!busy,onClick:()=>void runTest()},busy==='test'?t('antigravity.testing'):t('antigravity.test')),
+              h('button',{type:'button',disabled:!!busy,onClick:()=>void checkStatus(draft.cliPath)},t('antigravity.refreshStatus'))),
+            loginUrl?h('div',{className:'kujira-small'},h('a',{href:loginUrl,target:'_blank',rel:'noopener noreferrer'},t('antigravity.openLoginLink'))):null,
+            notice?h('div',{className:'kujira-small',role:'status'},t(notice)):null,
+            error?h('div',{role:'alert'},errorText(error)):null,
+            testResult?h(Usage,{value:testResult,detailed:true}):null,
+            isAgyProviderName(state?.route?.provider)&&state?.usage?h('details',null,h('summary',null,t('account.details')),h(Usage,{value:state.usage,detailed:true})):null)))
     }
     function Settings(){useLocale();
       const s=usePet(),[error,setError]=useState(''),[busy,setBusy]=useState(false)
@@ -622,7 +868,7 @@ window.__ModuleLoader__.load({id:'dsh-kujira-persona',factory:(require)=>{
           folderError?h('div',{role:'alert'},errorText(folderError)):null,
           h('div',{className:'kujira-small'},t("archives.help"))),
         h('section',{className:'kujira-card','aria-labelledby':'kujira-experiments-title'},h('h3',{id:'kujira-experiments-title'},t("experiments.title")),h(DiarySettings),h(SleepSettings)),
-        s?.route.provider&&s?.route.model?h(AccountTargetSettings,{state:s}):null)
+        s?h(AccountTargetSettings,{state:s}):null)
     }
     function Sprite({state,controls}){useLocale();
       const canvas=useRef(null),hitSvg=useRef(null),hitPath=useRef(null),renderer=useRef(null),current=useRef(state),[ready,setReady]=useState(false)

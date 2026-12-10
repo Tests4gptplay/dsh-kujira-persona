@@ -1,9 +1,10 @@
 import { usageProfiles, modelPrices } from './usage-config.js'
+import { antigravitySettings } from './usage-antigravity.js'
 import { ui, uiError, zhUi } from './ui-messages.js'
 import { modelFamily } from '../catalog.js'
 /** Presentation data only. No model calls, file scans, or work execution. */
 export const NAMES = Object.freeze({ deepseek:'DeepSeek',gpt:'GPT',gemini:'Gemini',claude:'Claude',grok:'Grok',glm:'GLM',kimi:'Kimi',qwen:'Qwen',minimax:'MiniMax',llama:'Llama',doubao:'豆包',mistral:'Mistral',hunyuan:'混元',mimo:'MiMo',stella:'星璃' })
-export const DEFAULTS = Object.freeze({ enabled:false, showPet:true, display:'auto', scale:1, bubbleScale:1, activity:'normal', reducedMotion:false, sound:false, bubble:'always', bubbleBeforeHidden:'always', showUsage:true, showStats:true, refreshSeconds:60, x:null, y:null, pageRight:null, pageBottom:null, desktopX:null, desktopY:null })
+export const DEFAULTS = Object.freeze({ enabled:false, showPet:true, display:'auto', scale:1, bubbleScale:1, activity:'normal', reducedMotion:false, sound:false, bubble:'always', bubbleBeforeHidden:'always', showUsage:true, showStats:true, refreshSeconds:60, x:null, y:null, pageRight:null, pageBottom:null, desktopX:null, desktopY:null, accountTarget:null })
 export function settings(input={}) {
   const value={...DEFAULTS}
   for(const key of ['enabled','showPet','reducedMotion','sound','showUsage','showStats']) if(typeof input[key]==='boolean') value[key]=input[key]
@@ -11,9 +12,11 @@ export function settings(input={}) {
   for(const key of ['scale','bubbleScale'])if(Number.isFinite(input[key])&&input[key]>0)value[key]=input[key]
   if(Number.isFinite(input.refreshSeconds))value.refreshSeconds=Math.max(0,input.refreshSeconds)
   for(const key of ['x','y','pageRight','pageBottom','desktopX','desktopY']) if(Number.isFinite(input[key])) value[key]=input[key]
+  if(typeof input.accountTarget==='string'&&input.accountTarget.trim()&&input.accountTarget.length<=240)value.accountTarget=input.accountTarget.trim()
   if(value.bubble!=='hidden')value.bubbleBeforeHidden=value.bubble
   value.usageProfiles=usageProfiles(input.usageProfiles)
   value.modelPrices=modelPrices(input.modelPrices)
+  value.antigravity=antigravitySettings(input.antigravity)
   return value
 }
 export {emptyTask,reduceTask} from './task.js'

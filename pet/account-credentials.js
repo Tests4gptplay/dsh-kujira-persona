@@ -2,6 +2,7 @@
  * Errors are fixed codes: Host errors and submitted values must never reach UI logs.
  */
 const REF = /^[A-Za-z_][A-Za-z0-9_]{0,159}$/
+export const isValidCredentialRef = ref => typeof ref === 'string' && REF.test(ref)
 const FIELDS = Object.freeze({credentialRef:'CREDENTIAL',secretRef:'SECRET',sessionTokenRef:'SESSION'})
 const fail = error => ({ok:false,error})
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value)

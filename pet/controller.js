@@ -1,5 +1,6 @@
 import { ui, uiError } from './ui-messages.js'
 import { NAMES,settings,emptyTask,reduceTask,unknownUsage } from './model.js'
+import { isAntigravityProvider } from './usage-antigravity.js'
 import { workStats,STATS_EVENTS } from './stats.js'
 import { modelFamily } from '../catalog.js'
 import { toolCallIdOf } from './activity.js'
@@ -48,7 +49,7 @@ export class PetController {
         const reason=typeof error?.code==='string'&&/^[A-Z0-9_]+$/.test(error.code)?error.code:''
         const failure=uiError(['EACCES','EPERM','EROFS'].includes(reason)?'error.savePermission':reason==='ENOSPC'?'error.saveSpace':reason==='EBUSY'?'error.saveBusy':'error.save',{reason:reason?'（'+reason+'）':''});failure.code='kujira-config-save';throw failure
       }
-      const queryChanged=JSON.stringify(next.usageProfiles)!==JSON.stringify(this.config.usageProfiles)||JSON.stringify(next.modelPrices)!==JSON.stringify(this.config.modelPrices)
+      const queryChanged=JSON.stringify(next.usageProfiles)!==JSON.stringify(this.config.usageProfiles)||JSON.stringify(next.modelPrices)!==JSON.stringify(this.config.modelPrices)||JSON.stringify(next.antigravity)!==JSON.stringify(this.config.antigravity)
       const wasEnabled=this.config.enabled;const was=this.config.enabled&&this.config.showUsage;this.config=next
       if(queryChanged)this.cancelQuery()
       if(!next.enabled||!next.showUsage)this.cancelQuery()
@@ -93,7 +94,7 @@ export class PetController {
     const art=Object.hasOwn(NAMES,family)?family:'stella'
     this.route={provider,model,sessionId,family,persona:art,art,name:NAMES[art]}
     if(!sameSession){this.presentation=this.sessionStates.get(sessionId)??presentation();if(sessionId)this.sessionStates.set(sessionId,this.presentation)}
-    this.updateStats();this.usage={...unknownUsage(provider==='codex-local'?'codex':provider==='antigravity-acp'?'antigravity':family==='deepseek'?'balance':'usage','正在读取当前接入',ui('usage.reading')),hidden:true};this.publish()
+    this.updateStats();this.usage={...unknownUsage(provider==='codex-local'?'codex':isAntigravityProvider(provider)?'antigravity':family==='deepseek'?'balance':'usage','正在读取当前接入',ui('usage.reading')),hidden:true};this.publish()
     // Account reads do not depend on persona lookup or session history. The
     // foreground can acknowledge selection while those guarded updates settle.
     const presentationReady=Promise.all([this.refreshPersona(),this.hydrate(sessionId)])
@@ -146,7 +147,7 @@ export class PetController {
     if(this.pending)return this.pending
     clearTimeout(this.timer);this.timer=null
     const version=++this.queryVersion,route={...this.route};this.abort=new AbortController()
-    const timeout=AbortSignal.timeout(route.provider==='antigravity-acp'?45000:10000),signal=AbortSignal.any([this.abort.signal,timeout])
+    const timeout=AbortSignal.timeout(isAntigravityProvider(route.provider)?45000:10000),signal=AbortSignal.any([this.abort.signal,timeout])
     // Cancelling optional usage must release UI callers even if a provider ignores its signal.
     let onAbort
     const aborted=new Promise((_,reject)=>{onAbort=()=>reject(signal.reason);if(signal.aborted)onAbort();else signal.addEventListener('abort',onAbort,{once:true})})
@@ -154,7 +155,7 @@ export class PetController {
     const pending=Promise.race([query,aborted]).then(usage=>{
       if(version===this.queryVersion&&!this.closed){this.usage={...usage,checkedAt:this.now()};this.publish()}
     }).catch(()=>{
-      if(version===this.queryVersion&&!this.closed){this.usage=['ready','stale'].includes(this.usage.status)?{...this.usage,status:'stale',lines:[...this.usage.lines.filter((line,i)=>this.usage.linesUi?.[i]?.key!=='usage.stale'),'上次查询；暂时无法刷新'],linesUi:[...this.usage.lines.map((_,i)=>this.usage.linesUi?.[i]??null).filter(d=>d?.key!=='usage.stale'),ui('usage.stale')]}:{...unknownUsage(route.provider==='codex-local'?'codex':route.provider==='antigravity-acp'?'antigravity':route.family==='deepseek'?'balance':'usage','暂时无法查询，请稍后刷新',ui('usage.retry')),status:'error'};this.publish()}
+      if(version===this.queryVersion&&!this.closed){this.usage=['ready','stale'].includes(this.usage.status)?{...this.usage,status:'stale',lines:[...this.usage.lines.filter((line,i)=>this.usage.linesUi?.[i]?.key!=='usage.stale'),'上次查询；暂时无法刷新'],linesUi:[...this.usage.lines.map((_,i)=>this.usage.linesUi?.[i]??null).filter(d=>d?.key!=='usage.stale'),ui('usage.stale')]}:{...unknownUsage(route.provider==='codex-local'?'codex':isAntigravityProvider(route.provider)?'antigravity':route.family==='deepseek'?'balance':'usage','暂时无法查询，请稍后刷新',ui('usage.retry')),status:'error'};this.publish()}
     }).finally(()=>{signal.removeEventListener('abort',onAbort);if(version===this.queryVersion){this.pending=null;this.abort=null;this.schedule()}}).then(()=>this.snapshot())
     this.pending=pending;return pending
   }

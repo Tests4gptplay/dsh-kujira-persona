@@ -1,8 +1,8 @@
 import { desktopPlatform } from './companion/launch-spec.mjs'
 import { ui, uiError, projectUiState, uiLanguage } from './ui-messages.js'
 /** Optional companion. Persona editing and prompt assembly do not depend on it. */
-import { readFile,mkdir } from 'node:fs/promises'
-import { atomicJSON } from '../migration-state.js'
+import { readFile,writeFile,rename,rm,lstat,mkdir } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
 import { dirname,join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { STATS_KEYS } from './stats.js'
@@ -12,6 +12,18 @@ import { NativePet } from './native.js'
 import { artFor } from './art.js'
 import { createFolderBrowser } from './folders.js'
 const HERE=dirname(fileURLToPath(import.meta.url))
+async function regularFile(path){
+  try{const s=await lstat(path);if(!s.isFile()||s.isSymbolicLink()||s.nlink!==1)throw Error('配置文件不能使用链接或特殊文件：'+path);return true}
+  catch(e){if(e?.code==='ENOENT')return false;throw e}
+}
+async function atomicJSON(path,value){
+  const exists=await regularFile(path)
+  const text=JSON.stringify(value,null,2)+'\n'
+  if(exists&&await readFile(path,'utf8')===text)return
+  const tmp=path+'.'+randomUUID()+'.tmp'
+  try{await writeFile(tmp,text,{flag:'wx',mode:0o600});await rename(tmp,path)}
+  finally{await rm(tmp,{force:true})}
+}
 export async function applyNativeAction(controller,message){
   try{
     if(message.action==='close')await controller.configure({enabled:false})

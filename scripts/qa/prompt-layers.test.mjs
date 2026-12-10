@@ -1,7 +1,7 @@
 /** Offline real-entry regression: controlled host, actual apply/RPC/prompt hooks; no model calls or native launch. */
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtemp,mkdir,writeFile,readFile,rm} from 'node:fs/promises'
+import {mkdtemp,mkdir,writeFile,readFile,readdir,rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {BUILTINS} from '../../catalog.js'
@@ -126,29 +126,25 @@ test('shared privacy guidance reaches every built-in and custom role with diary 
 
 
 
-test('update package actual prompt/tools: read relative references, merge existing, precise cleanup',async t=>{
- const f=await fixture(t,'gpt',{upgrade:true,seed:true,sync:true}),id='defaults-20261030-v2',pack='更新/'+id,name='98-升级迁移通知-20261030-v2.md'
- const before=section(await f.assemble(),'whale:persona');assert.match(before,/基础设定更新包通知/);assert.match(before,/OLD_FIXTURE_IDENTITY with PERSONAL_ADDITION/)
- const tool=f.tools.get('persona_edit');assert.ok(tool)
- const list=await tool.execute({action:'list',file:pack},{agent:f.agent});assert.ok(list.files.some(x=>x.file===pack+'/新版/00-身份.md'))
- const ref=await tool.execute({action:'read',file:pack+'/新版/00-身份.md'},{agent:f.agent});assert.ok(ref.text.length>50)
- const guide=await tool.execute({action:'read',file:pack+'/清单.md'},{agent:f.agent});assert.match(guide.text,/以现有档案为主体/)
- await tool.execute({action:'replace',file:'00-身份.md',oldText:'OLD_FIXTURE_IDENTITY',newText:'MERGED_NEW_DEFAULT'},{agent:f.agent})
- const saved=await tool.execute({action:'read',file:'00-身份.md'},{agent:f.agent});assert.match(saved.text,/MERGED_NEW_DEFAULT with PERSONAL_ADDITION/)
- await tool.execute({action:'delete_update',file:pack},{agent:f.agent});await tool.execute({action:'delete',file:name},{agent:f.agent})
- assert.doesNotMatch(section(await f.assemble(),'whale:persona'),/基础设定更新包通知/)
+test('existing persona files are preserved on startup without creating update packages or migration notices',async t=>{
+ const f=await fixture(t,'gpt',{upgrade:true,seed:true,sync:true})
+ const assembled=section(await f.assemble(),'whale:persona')
+ assert.match(assembled,/OLD_FIXTURE_IDENTITY with PERSONAL_ADDITION/)
+ assert.doesNotMatch(assembled,/基础设定更新包通知/)
+ assert.ok(!(await readdir(f.persona)).includes('更新'))
+ assert.ok(!(await readdir(f.persona)).some(name=>name.startsWith('98-升级迁移通知-')))
 })
-test('update package actual tool creates missing active file without overwriting existing RP',async t=>{
+test('persona_edit create adds missing file without overwriting existing file',async t=>{
  const f=await fixture(t,'gpt',{upgrade:true,seed:true,sync:true}),tool=f.tools.get('persona_edit')
- const ref=await tool.execute({action:'read',file:'更新/defaults-20261030-v2/新版/10-外观.md'},{agent:f.agent})
- // Real tool read exposes a heading; use the actual reference body for create.
- const body=await readFile(join(f.persona,'更新/defaults-20261030-v2/新版/10-外观.md'),'utf8')
- await tool.execute({action:'create',file:'10-外观.md',text:body},{agent:f.agent});assert.equal(await readFile(join(f.persona,'10-外观.md'),'utf8'),body)
+ await tool.execute({action:'create',file:'15-补充.md',text:'# extra\n'},{agent:f.agent})
+ assert.equal(await readFile(join(f.persona,'15-补充.md'),'utf8'),'# extra\n')
  await assert.rejects(tool.execute({action:'create',file:'00-身份.md',text:'BAD'},{agent:f.agent}),{code:'EEXIST'})
  assert.match(await readFile(join(f.persona,'00-身份.md'),'utf8'),/PERSONAL_ADDITION/)
 })
-test('update package with writes disabled remains visible without bypass tools',async t=>{
+test('legacy migration notice file left on disk is excluded from prompt assembly',async t=>{
  const f=await fixture(t,'gpt',{upgrade:true,seed:true,sync:true,allowAgentWrite:false})
- assert.match(section(await f.assemble(),'whale:persona'),/不绕过权限/);assert.equal(f.tools.has('persona_edit'),false)
- assert.match(await readFile(join(f.persona,'98-升级迁移通知-20261030-v2.md'),'utf8'),/全部完成后/)
+ await writeFile(join(f.persona,'98-升级迁移通知-20261030-v2.md'),'# 基础设定更新包通知（defaults-20261030-v2）\n\nlegacy notice\n')
+ const assembled=section(await f.assemble(),'whale:persona')
+ assert.doesNotMatch(assembled,/基础设定更新包通知/)
+ assert.equal(f.tools.has('persona_edit'),false)
 })

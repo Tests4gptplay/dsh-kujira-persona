@@ -4,9 +4,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { basename, dirname, join, resolve, sep } from 'node:path'
 
 const STATE_FILE = '.kujira-state.json'
-import {noticeId} from './migration-task.js'
-import {defaultEvidence} from './default-evidence.js'
-import {prepareUpdate, listUpdate, readUpdate} from './update-package.js'
+const isLegacyNotice = (name, text) => /^98-升级迁移通知-[^/\\]+\.md$/.test(name) && /^# 基础设定更新包通知（defaults-[a-zA-Z0-9-]+）\r?\n/.test(text)
 
 const TARGETS = {
   memory: ['90-记忆.md', '记忆'],
@@ -77,44 +75,45 @@ async function syncDirectory(config) {
   catch (error) { if (error.code === 'ENOENT') return stats; throw error }
   await mkdir(config.personaDir, { recursive: true })
   const state = await readState(config.personaDir, config.onWarning)
-  const baselines = state.defaultBaselines ??= {}
-  const references = []
   const existing = await loadDirectory(config.personaDir)
   const fresh = existing.length === 0 && Object.keys(state.files).length === 0
   for (const name of names) {
     const text = await readFile(join(config.packagedDir, name), 'utf8'), bundleHash = digest(text)
+    const targetPath = join(config.personaDir, name)
     let userText
-    try { userText = await readFile(join(config.personaDir, name), 'utf8') }
+    try { userText = await readFile(targetPath, 'utf8') }
     catch (error) { if (error.code !== 'ENOENT') throw error; userText = null }
     const record = state.files[name]
-    const previous = typeof record === 'string' ? {hash:record,source:'unknown'} : record
-    try { await editableTarget(config,name,true) }
-    catch (error) { if(error.code!=='KUJIRA_OUTSIDE_DOSSIER')throw error;stats.kept++;continue }
-    if(userText === null && (record || state.recoveryInvalid)) {
-      state.files[name] = {source:'deleted'}
+    const previous = typeof record === 'string' ? { hash: record, source: 'unknown' } : record
+    try { await editableTarget(config, name, true) }
+    catch (error) { if (error.code !== 'KUJIRA_OUTSIDE_DOSSIER') throw error; stats.kept++; continue }
+    if (userText === null) {
+      if (record || state.recoveryInvalid) {
+        state.files[name] = { source: 'deleted' }
+        continue
+      }
+      if (name.startsWith('90-') && !fresh) { stats.kept++; continue }
+      if (config.seed === false) continue
+      try {
+        await writeFile(targetPath, text, { encoding: 'utf8', flag: 'wx' })
+        state.files[name] = { hash: bundleHash, source: 'seed' }
+        stats.added++
+      } catch (error) {
+        if (error.code !== 'EEXIST') throw error
+        stats.kept++
+      }
       continue
     }
-    // Existing memories are independent. Even unchanged old seeds are never
-    // replaced by startup; first install also stages, rather than seeds roots.
-    if(name.startsWith('90-') && !fresh){stats.kept++;continue}
-    if(userText === null && config.seed === false)continue
-    if(userText !== null && digest(userText) === bundleHash) {
-      state.files[name] = {hash:bundleHash,source:'seed'}
-      baselines[name] = {hash:bundleHash,text}
+    const userHash = digest(userText)
+    if (userHash === bundleHash) {
+      state.files[name] = { hash: bundleHash, source: 'seed' }
       stats.upToDate++
       continue
     }
-    let baseline=null, baselineSource='unavailable'
-    const known = await defaultEvidence(config,name,previous,baselines[name])
-    if(known){baseline=known.text;baselineSource='验证的默认基线 SHA256 '+known.hash}
-    if(baseline!==null)baselines[name]={hash:digest(baseline),text:baseline}
-    if(userText!==null)state.files[name]=previous?.source==='seed'&&previous.hash===digest(userText)?previous:{hash:digest(userText),source:'user'}
-    references.push({name,text,baseline,baselineSource})
+    state.files[name] = previous?.source === 'seed' && previous.hash === userHash ? previous : { hash: userHash, source: 'user' }
     stats.kept++
   }
-  try { await prepareUpdate(config,state,references) }
-  catch(error){config.onWarning?.(`基础更新包暂未完整保存（${error.code??error.message}）；原档案保留，稍后同步重试。`)}
-  await writeState(config.personaDir,state)
+  await writeState(config.personaDir, state)
   return stats
 }
 
@@ -177,7 +176,7 @@ export function openDossier(config) {
   }
   function build(sources) {
     sources.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0)
-    const parts = [frameText(config), ...sources.filter(s => !noticeId(basename(s.path),s.text)).map(s => s.text.trim())]
+    const parts = [frameText(config), ...sources.filter(s => !isLegacyNotice(basename(s.path), s.text)).map(s => s.text.trim())]
     if (config.extraText?.trim()) parts.push(config.extraText.trim())
     const joined = parts.join('\n\n')
     const text = joined
@@ -230,7 +229,6 @@ export function openDossier(config) {
     },
     async read(file) {
       await ready(); await tail
-      if (typeof file === 'string' && file.startsWith('更新/')) return readUpdate(config, file)
       const { path } = await editableTarget(config, file)
       const source = await readSource(path)
       if (!source) { const error = new Error('找不到该档案文件'); error.code = 'KUJIRA_FILE_NOT_FOUND'; throw error }
@@ -284,9 +282,7 @@ export function openDossier(config) {
         await guard()
         const input = args && typeof args === 'object' ? args : {}
         const action = typeof input.action === 'string' ? input.action : 'append'
-        if (action === 'list') return { action, persona: config.id, files: input.file === '更新' || input.file?.startsWith('更新/')
-          ? await listUpdate(config,input.file) : [...snapshot.sources.map(s => ({ file: basename(s.path), chars: s.text.length })), ...await listUpdate(config)] }
-        if (action === 'delete_update') throw Error('先在独立迁移任务中逐文件记录决策并回读确认；更新包清理仅由该任务完成。用 /persona migrate 接续')
+        if (action === 'list') return { action, persona: config.id, files: snapshot.sources.map(s => ({ file: basename(s.path), chars: s.text.length })) }
         if (action === 'create') {
           const {name,path}=await editableTarget(config,input.file,true)
           if(typeof input.text!=='string')throw new Error('create 需要完整 text')

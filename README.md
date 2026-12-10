@@ -237,9 +237,6 @@ OpenAI 显示官方已记录的本月费用与 Completions 用量，按 UTC 月�
 
 The bottom **Company and connection method** selector lists supported account queries needing extra setup. Costs cover the organization, project or account scope provided by the service, without a separate conversation-model selection; model-specific plans follow their supported models. Automatic queries are not listed again, and unsupported account sections are hidden. The DSH Host stores independent query credentials; Kujira keeps references and preserves model inference keys. OpenAI shows recorded monthly costs and Completions usage in UTC, with its official balance and billing link in Settings. Balance, costs, usage and plan allowances remain distinct. Generic cloud billing is removed, and explicit same-origin third-party compatibility stays labeled.
 
-
-基础更新由独立的一次性迁移任务处理共同世界观与当前角色；未调用角色继续待处理。任务逐文件比较、保存并回读，保留自定义冲突，已满足的项目可不修改正文。迁移会话由插件持续管理，普通会话结束或切换不会取消它；发起回复仍在运行时点击停止、停止迁移会话本身或卸载插件会取消本次任务。审批显示在独立迁移会话中，沿用发起会话的权限限制。迁移任务不阻塞普通回复；当前回复可能仍使用迁移前资料，后续请求读取已保存更新。权限不足或中断时保持待处理，后续调用会重新检查；也可用 `/persona migrate` 主动接续，`/persona migrate status` 查看当前任务进展。规则更新完成与旧备份清理分别记录，拒绝删除不撤销已完成的更新。旧插件备份会先列出确切范围，请求实际删除确认；默认比较依据与正式档案保留。
-
 ## 支持项目 / Support
 
 [GitHub Sponsors](https://github.com/sponsors/Tests4gptplay) · [Ko-fi](https://ko-fi.com/kou392350) · [支付宝 / Alipay](SPONSOR.md)

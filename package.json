@@ -32,12 +32,6 @@
   "files": [
     "index.js",
     "dossier.js",
-    "update-package.js",
-    "migration-state.js",
-    "default-evidence.js",
-    "migration-task.js",
-    "migration-agent.js",
-    "backup-cleanup.js",
     "diary.js",
     "diary-integration.js",
     "daily-diary.js",
